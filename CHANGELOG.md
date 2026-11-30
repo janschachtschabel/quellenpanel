@@ -13,6 +13,10 @@ Je Release die Änderungen und die **Hinweise für den Betrieb**. Format nach
   (`pull_policy: always`). GitHub baut das Image bei jedem Push auf main und bei jedem Release.
   Ein lokal gebautes Image lief auf einem Docker-Panel nach dem Update weiter. `QE_VERSION`
   ersetzt `QE_GIT_URL` und legt bei Bedarf eine Version fest (z. B. `1.0.1`).
+- **iframe-Widgets der Standard-Instanz auf fremden Seiten.** Die Server-Compose reicht
+  `QE_FRAME_ANCESTORS` durch, Standard `*`. Bisher sendete die eine Instanz (Rolle team) für
+  `/embed/…` nur `frame-ancestors 'self'`, und jede fremde Seite bekam „Verbindung verweigert“.
+  Einschränken in der `.env`, z. B. `QE_FRAME_ANCESTORS="https://portal.example.org"`.
 - Server-Compose reicht `QE_PROFILE`, `QE_REPO_URL` und `QE_SEARCH_URL` durch (leer: Werte des
   Profils). Ein anderes Repository lässt sich so allein über die `.env` einstellen.
 - **Betrieb mit und ohne b-api.** Der Dienst erkennt je Anfrage am Delegations-Token

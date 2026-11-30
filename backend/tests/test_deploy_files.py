@@ -217,6 +217,8 @@ def test_server_compose_one_instance_by_default():
     assert team["QE_TEAM_PASSWORD"] == "${QE_TEAM_PASSWORD:-}"
     assert team["QE_TIER1_PASSWORD"] == "${QE_TIER1_PASSWORD:-}"
     assert team["QE_SEED_URL"].endswith("/profiles/wlo/daten}")   # never a deploy without corrections
+    # One instance serves the public widgets too: its iframe pages must be embeddable on other sites.
+    assert team["QE_FRAME_ANCESTORS"] == "${QE_FRAME_ANCESTORS:-*}"
 
 
 def test_server_env_example_starts_empty():
