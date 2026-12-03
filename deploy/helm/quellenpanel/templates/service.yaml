@@ -1,28 +1,18 @@
+# One Service, two ports: the API (behind b-api or ingress) and management (/health, /ready, /metrics,
+# /internal/exports), which no ingress ever routes to. Partner/public fetch the team export from the
+# management port; Prometheus scrapes it.
 apiVersion: v1
 kind: Service
 metadata:
-  name: {{ include "quellenpanel.fullname" . }}
-  labels: {{ include "quellenpanel.labels" . | nindent 4 }}
-spec:
-  type: {{ .Values.service.type }}
-  selector: {{ include "quellenpanel.selectorLabels" . | nindent 4 }}
-  ports:
-  - name: http
-    port: {{ .Values.service.port }}
-    targetPort: http
----
-# Internal port 9090 (/health, /ready, /metrics, /internal/exports): cluster-internal only, never
-# behind an ingress. Partner/public fetch the team export here; Prometheus scrapes it.
-apiVersion: v1
-kind: Service
-metadata:
-  name: {{ include "quellenpanel.fullname" . }}-internal
-  labels: {{ include "quellenpanel.labels" . | nindent 4 }}
-    app.kubernetes.io/part: internal
+  name: {{ include "edusharing_common_lib.names.name" . }}
+  labels: {{ include "edusharing_common_lib.labels" . | nindent 4 }}
 spec:
   type: ClusterIP
-  selector: {{ include "quellenpanel.selectorLabels" . | nindent 4 }}
+  selector: {{ include "edusharing_common_lib.labels.app" . | nindent 4 }}
   ports:
-  - name: internal
-    port: {{ .Values.service.internalPort }}
-    targetPort: internal
+  - name: http-api
+    port: {{ .Values.service.port.api.external }}
+    targetPort: api
+  - name: http-management
+    port: {{ .Values.service.port.management }}
+    targetPort: management

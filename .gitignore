@@ -27,3 +27,7 @@ frontend/.angular/
 Thumbs.db
 backend/data/status.json
 backend/data/session.key
+
+# Helm dependencies (helm dependency update fetches the edu-sharing common lib)
+deploy/helm/quellenpanel/charts/
+deploy/helm/quellenpanel/Chart.lock

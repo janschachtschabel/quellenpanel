@@ -1,60 +1,13 @@
-{{- if .Values.networkPolicy.enabled }}
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: {{ include "quellenpanel.fullname" . }}
-  labels: {{ include "quellenpanel.labels" . | nindent 4 }}
-spec:
-  podSelector:
-    matchLabels: {{ include "quellenpanel.selectorLabels" . | nindent 6 }}
-  policyTypes:
-  - Ingress
-  - Egress
-  ingress:
-  # API + SPA: from the ingress controller's namespace if set, otherwise from anywhere.
-  - ports:
-    - port: 8080
-      protocol: TCP
-    {{- with .Values.networkPolicy.ingressNamespace }}
-    from:
-    - namespaceSelector:
-        matchLabels:
-          kubernetes.io/metadata.name: {{ . | quote }}
-    {{- end }}
-  # Internal port: only quellenpanel pods (export fetch) and the monitoring namespace (scrape).
-  - from:
-    - podSelector:
-        matchLabels:
-          app.kubernetes.io/name: {{ include "quellenpanel.name" . }}
-    - namespaceSelector:
-        matchLabels:
-          kubernetes.io/metadata.name: {{ .Values.networkPolicy.monitoringNamespace | quote }}
-    ports:
-    - port: 9090
-      protocol: TCP
-  egress:
-  # DNS.
-  - ports:
-    - port: 53
-      protocol: UDP
-    - port: 53
-      protocol: TCP
-  # HTTPS: repository (search, previews, rebuild), vocabs.openeduhub.de, QE_SEED_URL, an external
-  # export source. Their addresses are not fixed, so the port is the boundary.
-  - ports:
-    - port: 443
-      protocol: TCP
-  {{- if ne .Values.config.role "team" }}
-  # Partner/public: the team's internal port (exports).
-  - to:
-    - podSelector:
-        matchLabels:
-          app.kubernetes.io/name: {{ include "quellenpanel.name" . }}
-    ports:
-    - port: 9090
-      protocol: TCP
-  {{- end }}
-  {{- with .Values.networkPolicy.extraEgress }}
-  {{- toYaml . | nindent 2 }}
-  {{- end }}
-{{- end }}
+{{- /*
+Incoming traffic via the common lib: API port from networkPolicy.clients (default bildungs-api) and, with
+an ingress, from the ingress controller; management port from Prometheus and, for the team, from the
+separate partner/public instances (networkPolicy.exportClients) that fetch their export there.
+*/}}
+{{- $api := list "clients" }}
+{{- if .Values.ingress.enabled }}{{ $api = append $api "ingress" }}{{ end }}
+{{- $management := list "prometheus" }}
+{{- if eq .Values.config.role "team" }}{{ $management = concat $management .Values.networkPolicy.exportClients }}{{ end }}
+{{- include "edusharing_common_lib.networkpolicy" (dict "context" . "rules" (list
+      (dict "ports" (list "api") "from" $api)
+      (dict "ports" (list "management") "from" $management)
+)) }}

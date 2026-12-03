@@ -1,11 +1,11 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "quellenpanel.fullname" . }}
-  labels: {{ include "quellenpanel.labels" . | nindent 4 }}
+  name: {{ include "edusharing_common_lib.names.name" . }}
+  labels: {{ include "edusharing_common_lib.labels" . | nindent 4 }}
 spec:
   {{- if eq .Values.config.role "team" }}
-  # Team: exactly one pod owns the data volume and the rebuild job; Recreate so two never overlap.
+  # Team: exactly one pod owns the data volume (ReadWriteOnce) and the rebuild; Recreate so two never overlap.
   replicas: 1
   strategy:
     type: Recreate
@@ -14,83 +14,45 @@ spec:
   replicas: {{ .Values.replicaCount }}
   {{- end }}
   selector:
-    matchLabels: {{ include "quellenpanel.selectorLabels" . | nindent 6 }}
+    matchLabels: {{ include "edusharing_common_lib.labels.app" . | nindent 6 }}
   template:
     metadata:
-      labels: {{ include "quellenpanel.labels" . | nindent 8 }}
+      labels: {{ include "edusharing_common_lib.labels" . | nindent 8 }}
       annotations:
         checksum/configmap-env: {{ include (print .Template.BasePath "/configmap-env.yaml") . | sha256sum | trunc 63 }}
-        checksum/secret-env: {{ include (print .Template.BasePath "/secret-env.yaml") . | sha256sum | trunc 63 }}
-        {{- with merge .Values.podAnnotations .Values.global.annotations }}
+        sidecar.istio.io/inject: {{ .Values.global.cluster.istio.enabled | quote }}
+        {{- with merge (deepCopy .Values.podAnnotations) .Values.global.annotations }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
     spec:
-      {{- with .Values.global.image.pullSecrets }}
-      imagePullSecrets: {{ toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with merge .Values.podSecurityContext .Values.global.security }}
-      securityContext: {{ toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.tolerations }}
-      tolerations: {{ toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.nodeAffinity }}
-      affinity:
-        nodeAffinity: {{ toYaml . | nindent 10 }}
-      {{- end }}
-      {{- with .Values.terminationGracePeriod }}
-      terminationGracePeriodSeconds: {{ . }}
-      {{- end }}
       containers:
-      - name: {{ include "quellenpanel.name" . }}
-        image: {{ include "quellenpanel.image" . }}
+      - name: {{ include "edusharing_common_lib.names.name" . }}
+        image: {{ include "edusharing_common_lib.images.image" . }}{{ .Values.image.name }}:{{ .Values.image.tag | default .Chart.AppVersion }}
         imagePullPolicy: {{ .Values.global.image.pullPolicy }}
         envFrom:
         - configMapRef:
-            name: {{ include "quellenpanel.fullname" . }}-env
+            name: {{ include "edusharing_common_lib.names.name" . }}-env
+        {{- with .Values.config.existingSecret }}
         - secretRef:
-            name: {{ include "quellenpanel.secretName" . }}
+            name: {{ . }}
+        {{- end }}
         ports:
-        - name: http
-          containerPort: 8080
-        - name: internal
-          containerPort: 9090
-        {{- with .Values.startupProbe }}
+        - name: api
+          containerPort: {{ .Values.service.port.api.internal }}
+        - name: management
+          containerPort: {{ .Values.service.port.management }}
         startupProbe:
-          httpGet:
-            path: /health
-            port: internal
-          failureThreshold: {{ .failureThreshold }}
-          initialDelaySeconds: {{ .initialDelaySeconds }}
-          periodSeconds: {{ .periodSeconds }}
-          successThreshold: {{ .successThreshold }}
-          timeoutSeconds: {{ .timeoutSeconds }}
-        {{- end }}
-        {{- with .Values.livenessProbe }}
+          httpGet: {path: /health, port: management}
+          {{- toYaml .Values.startupProbe | nindent 10 }}
         livenessProbe:
-          httpGet:
-            path: /health
-            port: internal
-          failureThreshold: {{ .failureThreshold }}
-          initialDelaySeconds: {{ .initialDelaySeconds }}
-          periodSeconds: {{ .periodSeconds }}
-          timeoutSeconds: {{ .timeoutSeconds }}
-        {{- end }}
-        {{- with .Values.readinessProbe }}
+          httpGet: {path: /health, port: management}
+          {{- toYaml .Values.livenessProbe | nindent 10 }}
         # Leitfaden: readiness asks no other service, on the PUBLIC port, so a pod with a broken API
         # listener leaves the rotation. Team: always ready (login and rebuild stay reachable while it
-        # builds). Partner/public: ready once their own export is loaded, so a rolling update with the
-        # team down keeps the old pods that still serve the last valid export.
+        # builds). Partner/public: ready once their own export is loaded.
         readinessProbe:
-          httpGet:
-            path: /api/health
-            port: http
-          failureThreshold: {{ .failureThreshold }}
-          initialDelaySeconds: {{ .initialDelaySeconds }}
-          periodSeconds: {{ .periodSeconds }}
-          successThreshold: {{ .successThreshold }}
-          timeoutSeconds: {{ .timeoutSeconds }}
-        {{- end }}
+          httpGet: {path: /api/health, port: api}
+          {{- toYaml .Values.readinessProbe | nindent 10 }}
         # Clean shutdown: the pause lets the endpoints controller take the pod out of the Service
         # before SIGTERM; uvicorn then gives running requests 20 s (serve.GRACEFUL_SECONDS).
         {{- if .Values.preStopSleepSeconds }}
@@ -99,32 +61,34 @@ spec:
             exec:
               command: ["sleep", "{{ .Values.preStopSleepSeconds }}"]
         {{- end }}
-        {{- with .Values.resources }}
-        resources: {{ toYaml . | nindent 10 }}
-        {{- end }}
-        # Restricted Pod Security profile, not configurable: writes go to /data and /tmp only.
-        securityContext:
-          runAsNonRoot: true
-          runAsUser: {{ .Values.securityContext.runAsUser }}
-          readOnlyRootFilesystem: true
-          allowPrivilegeEscalation: false
-          capabilities:
-            drop:
-            - ALL
-          seccompProfile:
-            type: RuntimeDefault
+        resources: {{ toYaml .Values.resources | nindent 10 }}
+        securityContext: {{ toYaml .Values.securityContext | nindent 10 }}
         volumeMounts:
         - name: tmp
           mountPath: /tmp
         - name: data
           mountPath: /data
+      {{- with .Values.global.image.pullSecrets }}
+      imagePullSecrets: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with merge (deepCopy .Values.podSecurityContext) .Values.global.security }}
+      securityContext: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriod }}
+      {{- with .Values.nodeAffinity }}
+      affinity:
+        nodeAffinity: {{ toYaml . | nindent 10 }}
+      {{- end }}
       volumes:
       - name: tmp
         emptyDir: {}
       - name: data
         {{- if eq .Values.config.role "team" }}
         persistentVolumeClaim:
-          claimName: {{ default (printf "%s-data" (include "quellenpanel.fullname" .)) .Values.persistence.existingClaim }}
+          claimName: {{ default (printf "%s-data" (include "edusharing_common_lib.names.name" .)) .Values.persistence.existingClaim }}
         {{- else }}
         emptyDir: {}
         {{- end }}

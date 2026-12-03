@@ -115,12 +115,6 @@ def test_github_veroeffentlicht_kein_latest():
     assert "tags `latest`" not in (ROOT / "README.md").read_text(encoding="utf-8")
 
 
-def test_team_values_schalten_networkpolicy_ein():
-    import yaml as _yaml
-    v = _yaml.safe_load((ROOT / "deploy/helm/quellenpanel/values-team.yaml").read_text(encoding="utf-8"))
-    assert v["networkPolicy"]["enabled"] is True
-
-
 def test_uebergabe_nennt_team_isolation_als_betriebsschritt():
     text = (ROOT / "docs/uebergabe/README.md").read_text(encoding="utf-8")
     assert "VPN/SSO" in text and "networkPolicy.enabled" in text

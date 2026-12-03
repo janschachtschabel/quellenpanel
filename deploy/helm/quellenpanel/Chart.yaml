@@ -1,13 +1,21 @@
 apiVersion: v2
 
+# = service id (Diensteleitfaden): image, chart, release, logs and metrics share this name.
 name: quellenpanel
 description: >-
-  WLO Quellenpanel: source list (public), Steckbrief (partner) and team audit from one image.
-  One release per role (values-public.yaml, values-partner.yaml, values-team.yaml).
+  WLO Quellenpanel: source list and widgets (tier 0), Steckbrief for partners (tier 1, password) and team
+  audit with corrections (tier 2, password). Default: one instance for every tier; separate instances
+  per tier optional (values-partner.yaml, values-public.yaml).
 
 type: application
 
-# Chart version and app version move together with the backend/frontend version (semver).
+# Chart version and app version move together with the backend/frontend version (semver, one test keeps
+# them equal). Branch charts are packaged by the CI as 0.0.0-<branch slug> with appVersion <branch slug>.
 version: 1.0.0
 appVersion: "1.0.0"
 kubeVersion: ">=1.23.0-0"
+
+dependencies:
+- name: edu_sharing-community-common-lib
+  repository: https://artifacts.edu-sharing.com/repository/helm/
+  version: 1.x.x

@@ -1,15 +1,15 @@
-{{- if .Values.ingress.enabled }}
+{{- if and .Values.ingress.enabled (not .Values.global.cluster.istio.enabled) }}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: {{ include "quellenpanel.fullname" . }}
-  labels: {{ include "quellenpanel.labels" . | nindent 4 }}
-  {{- with merge .Values.ingress.annotations .Values.global.cluster.cert.annotations }}
+  name: {{ include "edusharing_common_lib.names.name" . }}
+  labels: {{ include "edusharing_common_lib.labels" . | nindent 4 }}
+  {{- with merge (deepCopy .Values.ingress.annotations) .Values.global.cluster.cert.annotations }}
   annotations: {{ toYaml . | nindent 4 }}
   {{- end }}
 spec:
-  {{- if .Values.global.cluster.ingress.ingressClassName }}
-  ingressClassName: {{ .Values.global.cluster.ingress.ingressClassName | quote }}
+  {{- with .Values.global.cluster.ingress.ingressClassName }}
+  ingressClassName: {{ . | quote }}
   {{- end }}
   {{- with .Values.ingress.tls }}
   tls: {{ toYaml . | nindent 4 }}
@@ -24,9 +24,9 @@ spec:
         pathType: Prefix
         backend:
           service:
-            name: {{ include "quellenpanel.fullname" $ }}
+            name: {{ include "edusharing_common_lib.names.name" $ }}
             port:
-              number: {{ $.Values.service.port }}
+              number: {{ $.Values.service.port.api.external }}
       {{- end }}
   {{- end }}
 {{- end }}

@@ -50,33 +50,44 @@ jobs:
     runs-on: ubuntu-latest
     env:
       CHART: deploy/helm/quellenpanel
+      # Every switch on (Deployment-Vorgaben der IT, 10.): ingress, NetworkPolicy, ServiceMonitor, PrometheusRule, PDB.
+      ALL: >-
+        --api-versions monitoring.coreos.com/v1
+        --set global.cluster.networkPolicy.enabled=true --set global.metrics.rules.enabled=true
+        --set global.metrics.servicemonitor.enabled=true --set global.cluster.pdb.enabled=true
+        --set ingress.enabled=true --set ingress.hosts[0]=quellenpanel.example.com
     steps:
       - uses: actions/checkout@v7
       - uses: azure/setup-helm@v5
         with:
-          version: v3.19.0
+          version: v3.20.0
       - name: Install kubeconform and promtool
         run: |
           curl -sSL https://github.com/yannh/kubeconform/releases/download/v0.7.0/kubeconform-linux-amd64.tar.gz | tar xz kubeconform
           curl -sSL https://github.com/prometheus/prometheus/releases/download/v3.5.0/prometheus-3.5.0.linux-amd64.tar.gz \
             | tar xz --strip-components=1 prometheus-3.5.0.linux-amd64/promtool
-      - name: Lint and validate each role
+      - name: Fetch the edu-sharing common lib
+        run: helm dependency update "$CHART"
+      - name: Without values (helm install <name> <chart> must work as is)
         run: |
           helm lint --strict "$CHART"
-          for role in public partner team; do
+          helm template t "$CHART" | ./kubeconform -strict -ignore-missing-schemas -schema-location default -summary
+      - name: Each role with every switch on
+        run: |
+          for role in team partner public; do
             helm lint --strict "$CHART" -f "$CHART/values-$role.yaml"
-            helm template "quellenpanel-$role" "$CHART" -f "$CHART/values-$role.yaml" \
-              --set networkPolicy.enabled=true --set metrics.serviceMonitor.enabled=true \
-              --set metrics.prometheusRule.enabled=true \
-              | ./kubeconform -strict -ignore-missing-schemas -schema-location default -summary
+            helm template "quellenpanel-$role" "$CHART" -n quellenpanel -f "$CHART/values-$role.yaml" $ALL > "all-$role.yaml"
+            for kind in Ingress NetworkPolicy ServiceMonitor PrometheusRule PodDisruptionBudget; do
+              grep -q "^kind: $kind$" "all-$role.yaml" || { echo "::error::$kind fehlt ($role)"; exit 1; }
+            done
+            ./kubeconform -strict -ignore-missing-schemas -schema-location default -summary "all-$role.yaml"
           done
       - name: Alert rules
         run: ./promtool test rules "$CHART/tests/rules-test.yaml"
       - name: Rendered rules match tests/rules.yaml
         run: |
           for role in team public; do
-            helm template "quellenpanel-$role" "$CHART" -f "$CHART/values-$role.yaml" \
-              --set metrics.prometheusRule.enabled=true --show-only templates/prometheusrule.yaml
+            helm template t "$CHART" -n quellenpanel -f "$CHART/values-$role.yaml" $ALL --show-only templates/prometheusrule.yaml
           done | grep -E '^\s+(expr:|sum\(|/ |unless$|quellenpanel_)' | sed 's/^ *//' | sort -u > rendered.txt
           grep -E '^\s+(expr:|sum\(|/ |unless$|quellenpanel_)' "$CHART/tests/rules.yaml" | sed 's/^ *//' | sort -u > static.txt
           diff static.txt rendered.txt
