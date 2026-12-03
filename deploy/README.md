@@ -98,8 +98,10 @@ port is published directly, or behind a proxy that does not overwrite the header
 
 ## Kubernetes (Helm)
 
-Chart: [`helm/quellenpanel`](helm/quellenpanel), with one values file per role. Details and all
-values in [`helm/quellenpanel/README.md`](helm/quellenpanel/README.md).
+Chart: [`helm/quellenpanel`](helm/quellenpanel), built after the IT deployment rules (edu-sharing
+common lib, b-api value layout, installable without values). Default: one instance `quellenpanel` for
+every tier, like this Compose standard; separate instances via `values-partner.yaml` and
+`values-public.yaml`. Details and all values in [`helm/quellenpanel/README.md`](helm/quellenpanel/README.md).
 
 ## Notes
 

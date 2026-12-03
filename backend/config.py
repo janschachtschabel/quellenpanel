@@ -152,7 +152,7 @@ def public_only() -> bool:
 
 def export_source() -> str:
     """Partner/public: where the tier export comes from — URL or file path with '{tier}',
-    e.g. http://quellenpanel-team-internal:9090/internal/exports/stufe{tier}.json (QE_EXPORT_SOURCE)."""
+    e.g. http://quellenpanel:9090/internal/exports/stufe{tier}.json (QE_EXPORT_SOURCE)."""
     return os.environ.get("QE_EXPORT_SOURCE", "").strip()
 
 

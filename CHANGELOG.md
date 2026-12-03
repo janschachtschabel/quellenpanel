@@ -6,6 +6,32 @@ Je Release die Änderungen und die **Hinweise für den Betrieb**. Format nach
 
 ## [Unveröffentlicht]
 
+### Hinweise für den Betrieb
+
+- **Helm-Chart neu nach den Deployment-Vorgaben der IT (02.12.2026).** Vor der Installation
+  `helm dependency update deploy/helm/quellenpanel` (holt die edu-sharing Common Lib 1.x.x). Ohne
+  eigene Values entsteht EINE Instanz `quellenpanel` (Rolle team) wie im Compose-Standard; Ingress,
+  NetworkPolicy, ServiceMonitor und PrometheusRule sind aus. Umbenannte Values: `service.port` →
+  `service.port.api.*`, `service.internalPort` → `service.port.management`, `log.*` →
+  `config.logLevel`/`config.logFormat`, `metrics.serviceMonitor.enabled` →
+  `global.metrics.servicemonitor.enabled`, `metrics.prometheusRule.enabled` →
+  `global.metrics.rules.enabled` (Regeln unter `config.metrics.rules.*`), `persistence.storageClass`
+  → `global.cluster.storage.data.spec.storageClassName`, `networkPolicy.ingressNamespace`/
+  `monitoringNamespace`/`extraEgress` → Common Lib (`global.cluster.networkPolicy.*`,
+  `networkPolicy.clients`, `networkPolicy.extraIngress`) und `networkPolicy.egress.*`.
+  Entfallen: `config.teamPassword`, `config.tier1Password`, `config.sessionSecret` und das
+  Chart-Secret; Passwörter nur noch über `config.existingSecret`. Objekte heißen `quellenpanel`
+  (getrennt: `quellenpanel-partner`, `quellenpanel-public`) statt `quellenpanel-<rolle>`, der Dienst
+  hat einen Service mit beiden Ports statt `…-internal`; die Selektoren haben sich geändert. Eine
+  bestehende Helm-Installation (bisher keine im Cluster) daher neu installieren, das Daten-Volume
+  bleibt (`helm.sh/resource-policy: keep`, neuer Name `quellenpanel-data`).
+- `global.image.pullPolicy: Always`; `image.tag` leer = `appVersion`. Ein Branch-Chart
+  `0.0.0-<slug>` zieht so das Branch-Image `:<slug>`.
+- **GitLab-CI nach Anhang B:** Image je Branch `:<branch-slug>` (bisher nur main/develop), je Tag
+  `vX.Y.Z` nur noch `:X.Y.Z` (nicht mehr `:vX.Y.Z`); Charts `0.0.0-<slug>` je Branch und `X.Y.Z` je
+  Tag; auf Staging startet ein Push auf `K8S_STAGING_BRANCH` die Pods per delete-pod neu, sobald
+  `K8S_STAGING_AGENT` und `K8S_STAGING_NAMESPACE` gesetzt sind.
+
 ### Geändert
 
 - **Server-Compose zieht das fertige Image aus GitHub.** `docker-compose.yml` baut nicht mehr
