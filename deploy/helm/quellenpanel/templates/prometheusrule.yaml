@@ -1,5 +1,9 @@
 {{- if .Capabilities.APIVersions.Has "monitoring.coreos.com/v1" }}
-{{- if .Values.global.metrics.rules.enabled }}
+{{- $rules := .Values.config.metrics.rules }}
+{{- $team := or $rules.rebuildStale.enabled $rules.noData.enabled }}
+{{- $any := or $rules.high5xx.enabled (ternary $team $rules.exportFetchFailing.enabled (eq .Values.config.role "team")) }}
+{{- /* No object without a rule: an empty rule group is rejected by some operator versions. */}}
+{{- if and .Values.global.metrics.rules.enabled $any }}
 {{- $name := include "edusharing_common_lib.names.name" . }}
 {{- /* job = Service name (ServiceMonitor default); limited to the release namespace */}}
 {{- $sel := printf "namespace=\"%s\",job=\"%s\"" .Release.Namespace $name }}

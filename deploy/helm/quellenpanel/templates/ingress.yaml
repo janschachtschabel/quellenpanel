@@ -1,4 +1,5 @@
-{{- if and .Values.ingress.enabled (not .Values.global.cluster.istio.enabled) }}
+{{- /* Not without hosts: an ingress with empty rules is rejected by the API server. */}}
+{{- if and .Values.ingress.enabled .Values.ingress.hosts (not .Values.global.cluster.istio.enabled) }}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:

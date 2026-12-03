@@ -17,7 +17,7 @@ Ein Image, eine Rolle je Instanz (`QE_ROLE`). Standard in Compose und Helm ist e
 
 Ohne `QE_ROLE` (und ohne `QE_PUBLIC_ONLY`) läuft eine Instanz als `team`; das ist für die lokale
 Entwicklung gedacht. Das Helm-Chart setzt immer eine Rolle (Standard `team`, Name `quellenpanel`), Compose ebenfalls.
-Die Team-Instanz hält alle Daten und die Schreibrouten; Stufe 1 und 2 sind dort nur mit ihrem Passwort erreichbar. Wer den Team-Bereich zusätzlich abschirmen will, legt ihn auf einen eigenen Host hinter VPN/SSO oder nutzt getrennte Instanzen.
+Die Team-Instanz hält alle Daten und die Schreibrouten; Stufe 1 und 2 sind dort nur mit ihrem Passwort erreichbar. Wer den Team-Bereich zusätzlich abschirmen will, nutzt getrennte Instanzen und legt den Team-Ingress hinter VPN/SSO.
 
 Getrennte Partner- und Öffentlich-Instanzen halten nie die internen Daten. Sie holen `stufe{tier}.json` vom internen Port
 des Teams (ETag, alle `QE_EXPORT_POLL_MINUTES`, solange ein Export fehlt alle 15 s) und behalten bei

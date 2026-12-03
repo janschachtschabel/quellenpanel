@@ -315,9 +315,14 @@ def test_gitlab_delete_pod_nur_mit_variablen():
     pattern = inc["inputs"]["pod-name"]
     assert pattern == "^quellenpanel-[0-9a-z]+-[0-9a-z]+$"
     assert _re.match(pattern, "quellenpanel-7c5ddbdf54-x2k9q")
-    assert not _re.match(pattern, "quellenpanel-partner-7c5ddbdf54-x2k9q")
+    for other in ("quellenpanel-partner-7c5ddbdf54-x2k9q", "quellenpanel-public-7c5ddbdf54-x2k9q",
+                  "quellenpanel-x-y-z", "quellenpanel-7c5ddbdf54", "xquellenpanel-7c5d-x2k9q"):
+        assert not _re.match(pattern, other), other
+    assert _re.match(pattern, "quellenpanel-6b8gkz9h4w-abcde")          # hash with non-hex letters
+    assert gl["chart release"]["needs"] == ["image release"] and gl["chart branch"]["needs"] == ["image branch"]
+    assert "--api-versions monitoring.coreos.com/v1" in "\n".join(gl["helm lint"]["script"])
     deploy = st["deploy-k8s-staging"]
-    assert deploy["rules"][0]["if"] == '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $K8S_STAGING_BRANCH'
+    assert deploy["rules"][0]["if"] == '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $K8S_STAGING_BRANCH && $DOCKER_REGISTRY'
 
 
 def test_gitlab_auto_cancel_und_interruptible():

@@ -24,13 +24,17 @@ Je Release die Änderungen und die **Hinweise für den Betrieb**. Format nach
   (getrennt: `quellenpanel-partner`, `quellenpanel-public`) statt `quellenpanel-<rolle>`, der Dienst
   hat einen Service mit beiden Ports statt `…-internal`; die Selektoren haben sich geändert. Eine
   bestehende Helm-Installation (bisher keine im Cluster) daher neu installieren, das Daten-Volume
-  bleibt (`helm.sh/resource-policy: keep`, neuer Name `quellenpanel-data`).
+  bleibt (`helm.sh/resource-policy: keep`). Der neue Name ist `quellenpanel-data`; ein altes Volume
+  übernimmt `--set persistence.existingClaim=quellenpanel-team-data`.
 - `global.image.pullPolicy: Always`; `image.tag` leer = `appVersion`. Ein Branch-Chart
   `0.0.0-<slug>` zieht so das Branch-Image `:<slug>`.
 - **GitLab-CI nach Anhang B:** Image je Branch `:<branch-slug>` (bisher nur main/develop), je Tag
   `vX.Y.Z` nur noch `:X.Y.Z` (nicht mehr `:vX.Y.Z`); Charts `0.0.0-<slug>` je Branch und `X.Y.Z` je
   Tag; auf Staging startet ein Push auf `K8S_STAGING_BRANCH` die Pods per delete-pod neu, sobald
-  `K8S_STAGING_AGENT` und `K8S_STAGING_NAMESPACE` gesetzt sind.
+  `K8S_STAGING_AGENT` und `K8S_STAGING_NAMESPACE` gesetzt sind. Tags, die nicht `vX.Y.Z` sind (etwa
+  `v1.1.0-rc.1`), bauen kein Image und kein Chart mehr. Jeder Branch legt Image und Chart in
+  Registry und Helm-Repository ab; Aufräumen alter Branch-Tags übernimmt die Registry
+  (Aufbewahrungsregel), nicht die Pipeline. Charts werden erst nach ihrem Image veröffentlicht.
 
 ### Geändert
 

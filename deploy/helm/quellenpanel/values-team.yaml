@@ -2,7 +2,8 @@
 # with password, data owner with volume. This file only pins the team-specific settings explicitly.
 #   helm upgrade --install quellenpanel deploy/helm/quellenpanel -f deploy/helm/quellenpanel/values-team.yaml \
 #     --set config.existingSecret=quellenpanel-secrets
-# With an ingress for the team area: put it behind VPN/SSO (e.g. an oauth2-proxy annotation).
+# With separate partner/public instances: put this ingress behind VPN/SSO (e.g. an oauth2-proxy
+# annotation) or leave it off.
 config:
   role: team
   autoRefreshHour: "3"

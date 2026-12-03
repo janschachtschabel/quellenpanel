@@ -71,7 +71,7 @@ def test_installs_without_values():
     """IT 3: helm install <name> <chart> without -f/--set: no required/fail, no placeholder hosts, no secret."""
     for f in T.glob("*"):
         text = f.read_text(encoding="utf-8")
-        assert "required " not in text and "fail " not in text, f.name
+        assert not re.search(r"\b(required|fail)\b", text), f.name
     v = _values()
     assert v["ingress"]["enabled"] is False and v["ingress"]["hosts"] == []
     assert v["networkPolicy"]["enabled"] is None and v["global"]["cluster"]["networkPolicy"]["enabled"] is False
@@ -173,7 +173,7 @@ def test_service_clusterip_fixed():
 
 def test_ingress_off_api_port_only_not_with_istio():
     ing = _tpl("ingress.yaml")
-    assert "if and .Values.ingress.enabled (not .Values.global.cluster.istio.enabled)" in ing
+    assert "if and .Values.ingress.enabled .Values.ingress.hosts (not .Values.global.cluster.istio.enabled)" in ing
     assert "number: {{ $.Values.service.port.api.external }}" in ing
     assert "management" not in ing
     assert "merge (deepCopy .Values.ingress.annotations) .Values.global.cluster.cert.annotations" in ing
@@ -232,6 +232,11 @@ def test_alert_rules_configurable_and_namespaced():
     for alert in ("QuellenpanelNoData", "QuellenpanelRebuildStale"):
         assert alert in (CHART / "tests" / "rules.yaml").read_text(encoding="utf-8")
         assert alert in (CHART / "tests" / "rules-test.yaml").read_text(encoding="utf-8")
+
+
+def test_pdb_never_on_the_single_team_pod():
+    pdb = _tpl("poddisruptionbudget.yaml")
+    assert '(ne .Values.config.role "team")' in pdb and "gt (int .Values.replicaCount) 1" in pdb
 
 
 def test_pvc_uses_global_storage_spec():

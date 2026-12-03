@@ -77,9 +77,12 @@ jobs:
           for role in team partner public; do
             helm lint --strict "$CHART" -f "$CHART/values-$role.yaml"
             helm template "quellenpanel-$role" "$CHART" -n quellenpanel -f "$CHART/values-$role.yaml" $ALL > "all-$role.yaml"
-            for kind in Ingress NetworkPolicy ServiceMonitor PrometheusRule PodDisruptionBudget; do
+            for kind in Ingress NetworkPolicy ServiceMonitor PrometheusRule; do
               grep -q "^kind: $kind$" "all-$role.yaml" || { echo "::error::$kind fehlt ($role)"; exit 1; }
             done
+            # PDB only with more than one pod (public: 2), never on the single team pod.
+            if [ "$role" = public ]; then grep -q "^kind: PodDisruptionBudget$" "all-$role.yaml"; \
+            else ! grep -q "^kind: PodDisruptionBudget$" "all-$role.yaml"; fi
             ./kubeconform -strict -ignore-missing-schemas -schema-location default -summary "all-$role.yaml"
           done
       - name: Alert rules

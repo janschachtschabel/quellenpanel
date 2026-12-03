@@ -55,7 +55,7 @@ noch keine Daten hat), damit nie Fehlerseiten gemessen werden.
   Messumgebung das Repository sperrt. Gemessen ist der Neuaufbau aus vorhandenen Daten
   (0,8 s je Lauf, Spitze 422 MiB). Beim Team liegt deshalb mehr Reserve im Limit; vor der
   Produktivnahme einmal im Cluster nachmessen
-  (`kubectl top pod -l app.kubernetes.io/instance=quellenpanel-team` während eines Abrufs).
+  (`kubectl top pod -l app.kubernetes.io/name=quellenpanel` während eines Abrufs).
 
 ### Antwortzeiten unter Last (20 Clients, 60 s)
 

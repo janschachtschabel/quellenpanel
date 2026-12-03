@@ -68,7 +68,9 @@ The Secret (only by name, never values in the chart) holds the keys `QE_TEAM_PAS
   `noData` (no data for 6 h), `exportFetchFailing` (partner/public: only failed fetches for 30 min),
   `high5xx` (more than 5 % 5xx over 10 min).
 - **`global.debug`** sets the log level to DEBUG; `global.cluster.pdb.enabled` adds a
-  PodDisruptionBudget (`minAvailable: 1`; not useful for the single team pod).
+  PodDisruptionBudget (`minAvailable: 1`) only for partner/public with `replicaCount` > 1: on the
+  single team pod it would block every node drain.
+- **Ingress** is only rendered with at least one entry in `ingress.hosts`.
 
 ## Checks
 
