@@ -106,7 +106,6 @@ def test_gitlab_taggt_image_und_chart_ohne_v_wie_appversion():
     """Chart-Standard: Tag = appVersion (1.0.0). Der Git-Tag heißt v1.0.0 → das 'v' muss weg."""
     ci = (ROOT / ".gitlab-ci.yml").read_text(encoding="utf-8")
     assert '${CI_COMMIT_TAG#v}' in ci
-    assert 'CHART_VERSION="${CHART_VERSION#v}"' in ci
 
 
 def test_github_veroeffentlicht_kein_latest():
@@ -129,9 +128,11 @@ def test_gitlab_prueft_version_tag_und_chart_wie_github():
     assert "pyproject.toml" in script and "Chart.yaml" in script and "package.json" in script
     assert "CI_COMMIT_TAG" in script                      # tag = "v" + version
     helm = gl["helm lint"]
-    assert helm["image"]["name"] == "alpine/helm:3.19.0"
-    assert all(f"values-{r}.yaml" in "\n".join(helm["script"]) for r in ("team", "partner", "public"))
-    assert gl[".helm_base"]["image"]["name"] != "alpine/helm:latest"
+    assert helm["extends"] == ".helm" and gl[".helm"]["image"]["name"] == "alpine/helm:3.20.0"
+    script = "\n".join(helm["script"])
+    assert script.index("helm dependency update") < script.index("helm lint --strict")
+    assert all(f"values-{r}.yaml" in script for r in ("team", "partner", "public"))
+    assert 'helm template t "$CHART" >' in script                  # renders without own values
 
 
 def test_github_workflows_lesen_nur_und_dependabot_ist_an():
@@ -266,3 +267,66 @@ def test_server_compose_repository_umstellbar_ueber_env():
     example = (ROOT / ".env.example").read_text(encoding="utf-8").splitlines()
     for var in ("QE_PROFILE=", "QE_REPO_URL=", "QE_SEARCH_URL="):
         assert var in example, var
+
+
+# --- Deployment-Vorgaben der IT (02.12.2026), Anhang B ------------------------------------------------
+def _gl():
+    import yaml as _yaml
+    return _yaml.safe_load((ROOT / ".gitlab-ci.yml").read_text(encoding="utf-8"))
+
+
+def test_gitlab_image_je_branch_und_release():
+    gl = _gl()
+    branch = gl["image branch"]
+    assert '"$IMAGE:$CI_COMMIT_REF_SLUG"' in "\n".join(branch["script"])
+    assert branch["rules"][0]["if"].startswith("$CI_COMMIT_BRANCH")      # every branch, not only main/develop
+    release = gl["image release"]
+    script = "\n".join(release["script"])
+    assert '"$IMAGE:${CI_COMMIT_TAG#v}"' in script and "$CI_COMMIT_REF_NAME" not in script
+    assert "v\\d+" in release["rules"][0]["if"]
+    assert gl["variables"]["IMAGE"] == "$DOCKER_REGISTRY/projects/wlo/$SERVICE"
+    assert gl["variables"]["SERVICE"] == "quellenpanel" and gl["variables"]["CHART"] == "deploy/helm/$SERVICE"
+
+
+def test_gitlab_chart_versionen():
+    gl = _gl()
+    b = "\n".join(gl["chart branch"]["before_script"])
+    assert 'CHART_VERSION="0.0.0-$CI_COMMIT_REF_SLUG"' in b and 'APP_VERSION="$CI_COMMIT_REF_SLUG"' in b
+    r = "\n".join(gl["chart release"]["before_script"])
+    assert 'CHART_VERSION="${CI_COMMIT_TAG#v}"' in r and 'APP_VERSION="${CI_COMMIT_TAG#v}"' in r
+    script = "\n".join(gl[".chart"]["script"])
+    assert script.index("helm dependency update") < script.index("helm package")
+    assert '--version "$CHART_VERSION" --app-version "$APP_VERSION"' in script
+    assert "quellenpanel-${CHART_VERSION}.tgz" in script or "$SERVICE-${CHART_VERSION}.tgz" in script
+
+
+def test_gitlab_delete_pod_nur_mit_variablen():
+    import re as _re
+    import yaml as _yaml
+    gl = _gl()
+    # Component + job override live in their own file, included only with both variables set: a job with
+    # only "rules" and no component behind it would make the whole pipeline invalid.
+    assert gl["include"] == [{"local": "deploy/gitlab/staging-delete-pod.yml",
+                              "rules": [{"if": "$K8S_STAGING_AGENT && $K8S_STAGING_NAMESPACE"}]}]
+    st = _yaml.safe_load((ROOT / "deploy/gitlab/staging-delete-pod.yml").read_text(encoding="utf-8"))
+    inc = st["include"][0]
+    assert inc["component"] == "${CI_SERVER_FQDN}/edu-sharing/ci-cd-components/kubernetes/delete-pod@main"
+    assert inc["inputs"]["cluster-agent"] == "$K8S_STAGING_AGENT"
+    pattern = inc["inputs"]["pod-name"]
+    assert pattern == "^quellenpanel-[0-9a-z]+-[0-9a-z]+$"
+    assert _re.match(pattern, "quellenpanel-7c5ddbdf54-x2k9q")
+    assert not _re.match(pattern, "quellenpanel-partner-7c5ddbdf54-x2k9q")
+    deploy = st["deploy-k8s-staging"]
+    assert deploy["rules"][0]["if"] == '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $K8S_STAGING_BRANCH'
+
+
+def test_gitlab_auto_cancel_und_interruptible():
+    gl = _gl()
+    assert gl["workflow"]["auto_cancel"]["on_new_commit"] == "interruptible"
+    for name in ("ruff check", "version check", "helm lint", "backend tests", "frontend tests", "image branch"):
+        job = gl[name]
+        inter = job.get("interruptible") or gl.get(job.get("extends", ""), {}).get("interruptible") \
+            or gl.get(gl.get(job.get("extends", ""), {}).get("extends", ""), {}).get("interruptible")
+        assert inter is True, name
+    assert gl[".chart"]["interruptible"] is False
+    assert gl["stages"] == ["lint", "test", "build", "deploy"]

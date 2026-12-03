@@ -16,8 +16,11 @@
 #   DIND_HOST         z.B. tcp://docker:2376
 #   DIND_DRIVER       z.B. overlay2
 #   DIND_TLS_CERTDIR  z.B. /certs
+#   HELM_REGISTRY / HELM_USERNAME / HELM_PASSWORD   Helm-Repository (Nexus) für die Charts
+#   K8S_STAGING_AGENT      z.B. edu-sharing/k8s-cicd/k8s-agents:edu-sharing  (delete-pod, optional)
+#   K8S_STAGING_NAMESPACE  Namespace der Staging-Installation                (delete-pod, optional)
 #
-# Image-Pfad: DOCKER_IMAGE_PATH unten. Bei Bedarf als CI/CD-Variable überschreiben.
+# Image-Pfad: IMAGE unten ($DOCKER_REGISTRY/projects/wlo/quellenpanel). Bei Bedarf als CI/CD-Variable überschreiben.
 #
 # Der Docker-Build (Stage „build") läuft nur, wenn DOCKER_REGISTRY gesetzt ist;
 # der Helm-Push nur, wenn HELM_REGISTRY gesetzt ist — solange die Variablen
@@ -30,13 +33,19 @@ stages:
   - build
   - deploy
 
-variables:
-  # Image-Pfad in der Registry (ohne Registry-Host). Voller Pull-Pfad ergibt sich
-  # als "$DOCKER_REGISTRY/$DOCKER_IMAGE_PATH" → docker.edu-sharing.com/projects/wlo/quellenpanel
-  # Fester Pfad statt $CI_PROJECT_PATH, damit die GitLab-Gruppenhierarchie nicht
-  # ins Image-Repo durchschlägt. Bei Bedarf als CI/CD-Variable überschreiben.
-  DOCKER_IMAGE_PATH: "projects/wlo/quellenpanel"
+# Deployment-Vorgaben der IT (Anhang B): a new commit cancels interruptible jobs (build and test), never a deploy.
+workflow:
+  auto_cancel:
+    on_new_commit: interruptible
 
+variables:
+  SERVICE: quellenpanel
+  # Image path below the registry (IT open point 11: "community" in the template; the quellenpanel images
+  # live under projects/wlo since 1.0.0).
+  IMAGE: $DOCKER_REGISTRY/projects/wlo/$SERVICE
+  CHART: deploy/helm/$SERVICE
+  # Branch whose pushes restart the staging pods (delete-pod, see the end of this file).
+  K8S_STAGING_BRANCH: main
   # --- Folgende Variablen NICHT hier setzen, sondern als CI/CD-Variablen ---
   # DOCKER_REGISTRY / DOCKER_USERNAME / DOCKER_PASSWORD  (Registry + Login)
   # DIND_IMAGE / DIND_HOST / DIND_DRIVER / DIND_TLS_CERTDIR  (Docker-in-Docker)
@@ -78,18 +87,24 @@ version check:
     - test "$p" = "$v" || { echo "package.json-Version $p passt nicht zu $v"; exit 1; }
     - if [ -n "$CI_COMMIT_TAG" ] && [ "$CI_COMMIT_TAG" != "v$v" ]; then echo "Tag $CI_COMMIT_TAG passt nicht zu Version $v"; exit 1; fi
 
-# Helm-Chart je Rolle prüfen (kubeconform und promtool laufen im GitHub-Workflow).
-helm lint:
-  stage: lint
-  interruptible: true
+# Chart: common lib holen, lint ohne eigene Values und je Rolle, Render ohne Values (IT 10.).
+# kubeconform und promtool laufen im GitHub-Workflow.
+.helm:
   image:
-    name: alpine/helm:3.19.0
+    name: alpine/helm:3.20.0
     entrypoint: [""]
+  interruptible: true
+
+helm lint:
+  extends: .helm
+  stage: lint
   script:
-    - helm lint --strict deploy/helm/quellenpanel
-    - helm lint --strict deploy/helm/quellenpanel -f deploy/helm/quellenpanel/values-team.yaml
-    - helm lint --strict deploy/helm/quellenpanel -f deploy/helm/quellenpanel/values-partner.yaml
-    - helm lint --strict deploy/helm/quellenpanel -f deploy/helm/quellenpanel/values-public.yaml
+    - helm dependency update "$CHART"
+    - helm lint --strict "$CHART"
+    - helm template t "$CHART" > /dev/null
+    - helm lint --strict "$CHART" -f "$CHART/values-team.yaml"
+    - helm lint --strict "$CHART" -f "$CHART/values-partner.yaml"
+    - helm lint --strict "$CHART" -f "$CHART/values-public.yaml"
 
 # -----------------------------------------------------------------------------
 # Tests + Dependency-Audits (Parität mit den GitHub-Workflows)
@@ -139,12 +154,13 @@ frontend audit:
     - npm audit --audit-level=high || echo "build-tooling advisories (non-blocking)"
 
 # -----------------------------------------------------------------------------
-# Docker-Image bauen + in (self-hosted) Registry pushen — main + develop
-# Tag = Branch-Slug (z.B. "main", "develop")
+# Images (Deployment-Vorgaben der IT, 1.): je Branch :<branch-slug>, je Release-Tag vX.Y.Z :X.Y.Z.
+# Kein Commit-SHA, kein latest. Läuft nur mit gesetzter Registry-Variable, sonst bleibt die Pipeline grün.
 # -----------------------------------------------------------------------------
-build and push (branches):
+.docker:
   stage: build
   image: $DIND_IMAGE
+  interruptible: true
   variables:
     DOCKER_HOST: "$DIND_HOST"
     DOCKER_DRIVER: "$DIND_DRIVER"
@@ -155,75 +171,64 @@ build and push (branches):
       entrypoint: [ "env", "-u", "DOCKER_HOST" ]
       command: [ "dockerd-entrypoint.sh" ]
   before_script:
-    - docker --version
+    - echo "$DOCKER_PASSWORD" | docker login "$DOCKER_REGISTRY" -u "$DOCKER_USERNAME" --password-stdin
+
+image branch:
+  extends: .docker
   script:
-    - docker login "$DOCKER_REGISTRY" -u "$DOCKER_USERNAME" -p "$DOCKER_PASSWORD"
-    - docker buildx build --tag "$DOCKER_REGISTRY/$DOCKER_IMAGE_PATH:$CI_COMMIT_REF_SLUG" .
-    - docker image push "$DOCKER_REGISTRY/$DOCKER_IMAGE_PATH:$CI_COMMIT_REF_SLUG"
+    - docker buildx build --tag "$IMAGE:$CI_COMMIT_REF_SLUG" --push .
   rules:
-    # Läuft nur mit gesetzter Registry-Variable — sonst übersprungen, Pipeline bleibt grün.
-    - if: "$CI_COMMIT_BRANCH == 'main' && $DOCKER_REGISTRY"
-    - if: "$CI_COMMIT_BRANCH == 'develop' && $DOCKER_REGISTRY"
+    - if: $CI_COMMIT_BRANCH && $DOCKER_REGISTRY
+
+image release:
+  extends: .docker
+  script:
+    - docker buildx build --tag "$IMAGE:${CI_COMMIT_TAG#v}" --push .
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/ && $DOCKER_REGISTRY
 
 # -----------------------------------------------------------------------------
-# Docker-Image bauen + pushen bei Tag-Erstellung (z.B. v1.2.0)
-# Tags: exakter Git-Tag-Name (v1.2.0) und die Version ohne "v" (1.2.0) = appVersion des Charts,
-# den der Chart als Standard-Image-Tag zieht.
+# Helm-Chart je Branch (0.0.0-<slug>, appVersion <slug>: zieht das Branch-Image) und je Release (X.Y.Z)
+# paketieren und ins Helm-Repository (Nexus) laden; nur mit HELM_REGISTRY (IT open point 10).
 # -----------------------------------------------------------------------------
-build and push (tags):
+.chart:
+  extends: .helm
   stage: build
-  image: $DIND_IMAGE
-  variables:
-    DOCKER_HOST: "$DIND_HOST"
-    DOCKER_DRIVER: "$DIND_DRIVER"
-    DOCKER_TLS_CERTDIR: "$DIND_TLS_CERTDIR"
-  services:
-    - name: "$DIND_IMAGE"
-      alias: docker
-      entrypoint: [ "env", "-u", "DOCKER_HOST" ]
-      command: [ "dockerd-entrypoint.sh" ]
-  before_script:
-    - docker --version
+  interruptible: false
   script:
-    - docker login "$DOCKER_REGISTRY" -u "$DOCKER_USERNAME" -p "$DOCKER_PASSWORD"
-    - docker buildx build --tag "$DOCKER_REGISTRY/$DOCKER_IMAGE_PATH:$CI_COMMIT_REF_NAME"
-        --tag "$DOCKER_REGISTRY/$DOCKER_IMAGE_PATH:${CI_COMMIT_TAG#v}" .
-    - docker image push "$DOCKER_REGISTRY/$DOCKER_IMAGE_PATH:$CI_COMMIT_REF_NAME"
-    - docker image push "$DOCKER_REGISTRY/$DOCKER_IMAGE_PATH:${CI_COMMIT_TAG#v}"
-  rules:
-    - if: "$CI_COMMIT_TAG && $DOCKER_REGISTRY"
-
-# -----------------------------------------------------------------------------
-# Helm-Chart paketieren + ins Chart-Repo pushen
-# Chart-/App-Version = Git-Tag ohne "v" (bei Tag) bzw. 0.0.0-<branch-slug> (bei Branch)
-# -----------------------------------------------------------------------------
-.helm_base:
-  stage: deploy
-  image:
-    name: alpine/helm:3.19.0
-    entrypoint: [""]
-  before_script:
-    - helm version
-  script:
-    - CHART_VERSION="${CHART_VERSION#v}"; APP_VERSION="${APP_VERSION#v}"
-    - helm package deploy/helm/quellenpanel
-        --version "$CHART_VERSION"
-        --app-version "$APP_VERSION"
+    - helm dependency update "$CHART"
+    - helm package "$CHART" --version "$CHART_VERSION" --app-version "$APP_VERSION"
     - >
       curl --fail --silent --show-error
       -u "$HELM_USERNAME:$HELM_PASSWORD"
       --upload-file quellenpanel-${CHART_VERSION}.tgz
-      $HELM_REGISTRY
+      "$HELM_REGISTRY"
 
-build and push helm chart:
-  extends: .helm_base
-  variables:
-    CHART_VERSION: "0.0.0-$CI_COMMIT_REF_SLUG"
-    APP_VERSION: "$CI_COMMIT_REF_SLUG"
+chart branch:
+  extends: .chart
+  before_script:
+    - export CHART_VERSION="0.0.0-$CI_COMMIT_REF_SLUG" APP_VERSION="$CI_COMMIT_REF_SLUG"
   rules:
-    # Tag → Chart-/App-Version = exakter Tag-Name. Nur mit konfiguriertem Chart-Repo (HELM_REGISTRY).
-    - if: "$CI_COMMIT_TAG && $HELM_REGISTRY"
-      variables:
-        CHART_VERSION: "$CI_COMMIT_REF_NAME"
-        APP_VERSION: "$CI_COMMIT_REF_NAME"
-    - if: "$CI_COMMIT_BRANCH && $HELM_REGISTRY"
+    - if: $CI_COMMIT_BRANCH && $HELM_REGISTRY
+
+chart release:
+  extends: .chart
+  before_script:
+    - export CHART_VERSION="${CI_COMMIT_TAG#v}" APP_VERSION="${CI_COMMIT_TAG#v}"
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/ && $HELM_REGISTRY
+
+# -----------------------------------------------------------------------------
+# Autodeployment auf Staging ohne Helm-Änderung (IT 7.): Push auf $K8S_STAGING_BRANCH → Image unter
+# demselben Branch-Tag → delete-pod löscht die Pods → Kubernetes zieht wegen pullPolicy Always neu.
+# Nur wenn K8S_STAGING_AGENT (<Agent-Projekt>:<Agent>) und K8S_STAGING_NAMESPACE als CI/CD-Variablen
+# gesetzt sind (IT open point 8). Erstinstallation und Chart-Änderungen weiter per helm upgrade;
+# Produktion nur mit festen Versionen.
+# Pod-Muster: nur die Pods der Standard-Instanz "quellenpanel", nicht quellenpanel-partner/-public.
+# [0-9a-z] statt [0-9a-f]: der pod-template-hash nutzt nicht nur Hex-Zeichen.
+# -----------------------------------------------------------------------------
+include:
+  # Only with both variables: otherwise the component is not loaded and its job override would be invalid.
+  - local: deploy/gitlab/staging-delete-pod.yml
+    rules:
+      - if: $K8S_STAGING_AGENT && $K8S_STAGING_NAMESPACE
