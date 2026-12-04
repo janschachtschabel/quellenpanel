@@ -192,7 +192,10 @@ frame.addEventListener('load', () => frame.contentWindow.postMessage({ type: 'qu
 ```
 
 **Betrieb:** Welche Seiten einbetten dürfen, regelt `QE_FRAME_ANCESTORS` (CSP `frame-ancestors`,
-Leerzeichen-getrennt, Standard `*`; auf der Team-Instanz nur `'self'`).
+Leerzeichen-getrennt, Standard `*`; auf der Team-Instanz nur `'self'`). Die Server-Compose
+setzt für ihre eine Instanz `*`, weil sie auch die öffentlichen Widgets ausliefert; in der `.env`
+lässt sich das auf bestimmte Seiten einschränken. `*` gilt nur für `http(s)`-Seiten: Eine als
+lokale Datei (`file://`) geöffnete Testseite kann die iframes nie einbetten.
 
 ## 3. Testseiten
 

@@ -51,6 +51,9 @@ services:
       # Starting copies of korrekturen.csv and crawler.csv for an empty volume.
       QE_SEED_URL: ${QE_SEED_URL:-https://raw.githubusercontent.com/janschachtschabel/quellenpanel/main/profiles/wlo/daten}
       QE_AUTO_REFRESH_HOUR: ${QE_AUTO_REFRESH_HOUR:-3}
+      # Which sites may embed the iframe widgets (/embed/…), space-separated CSP sources. "*" = every
+      # http(s) site: this one instance also serves the public widgets.
+      QE_FRAME_ANCESTORS: "${QE_FRAME_ANCESTORS:-*}"
       # Repository profile (profiles/<name>, default wlo) and its URLs; empty: those of the profile.
       QE_PROFILE: ${QE_PROFILE:-}
       QE_REPO_URL: ${QE_REPO_URL:-}
