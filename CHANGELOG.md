@@ -6,6 +6,8 @@ Je Release die Änderungen und die **Hinweise für den Betrieb**. Format nach
 
 ## [Unveröffentlicht]
 
+## [1.1.0] – 2026-12-04
+
 ### Hinweise für den Betrieb
 
 - **Basis-Image Python 3.15** (`python:3.15-slim`, per Digest gepinnt) statt 3.12; die CI (GitHub und

@@ -1,6 +1,6 @@
 # Steckbrief Quellenpanel
 
-Dienst-ID `quellenpanel`, Version 1.0.0 plus die Änderungen unter „Unveröffentlicht“ im Changelog, Stand 04.12.2026 (Chart nach den Deployment-Vorgaben der IT, Basis-Image Python 3.15). Zeilen nach dem Diensteleitfaden,
+Dienst-ID `quellenpanel`, Version 1.1.0 (Release 04.12.2026: Chart nach den Deployment-Vorgaben der IT, Basis-Image Python 3.15). Zeilen nach dem Diensteleitfaden,
 Kapitel 6. Status: **erfüllt**, **Abweichung begründet**, **entfällt** (mit Grund) oder **offen**.
 
 | Zeile | Angabe | Status |

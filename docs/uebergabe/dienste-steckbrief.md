@@ -7,7 +7,7 @@ Checkliste: [README.md](README.md).
 |---|---|
 | **Service** | Quellenpanel (Dienst-ID `quellenpanel`) |
 | **Funktionalität** | Zeigt die Quellen des Repositorys (WLO): öffentliche Quellenliste mit Widgets, Steckbrief für Partner, internes Audit mit Korrekturen fürs Team |
-| **Stabile Version** | `1.0.0` (Tag `v1.0.0`, GitHub-Release; Änderungen danach unter „Unveröffentlicht“ im Changelog) |
+| **Stabile Version** | `1.1.0` (Tag `v1.1.0`, GitHub-Release vom 04.12.2026; Änderungen danach unter „Unveröffentlicht“ im Changelog) |
 | **Technischer Owner** | Jan Schachtschabel |
 | **Jira** | `nicht vorhanden` |
 | **Deployment Status** | `In Klärung` (Vorgängerversion läuft produktiv; der aktuelle Stand läuft im Testbetrieb per Docker Compose mit dem GitHub-Image `:main`, noch nicht im Cluster) |

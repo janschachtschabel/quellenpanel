@@ -11,8 +11,8 @@ type: application
 
 # Chart version and app version move together with the backend/frontend version (semver, one test keeps
 # them equal). Branch charts are packaged by the CI as 0.0.0-<branch slug> with appVersion <branch slug>.
-version: 1.0.0
-appVersion: "1.0.0"
+version: 1.1.0
+appVersion: "1.1.0"
 kubeVersion: ">=1.23.0-0"
 
 dependencies:
