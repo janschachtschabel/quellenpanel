@@ -1,4 +1,4 @@
-# Betrieb – Quellenpanel (Dienst-ID `quellenpanel`, Version 1.0.0)
+# Betrieb – Quellenpanel (Dienst-ID `quellenpanel`, Version 1.1.0)
 
 Dieses Dokument beschreibt den Betrieb nach dem Diensteleitfaden: Rollen, Ports, Probes, Metriken,
 Alarme, Logs und Tracing, Erststart, Daten-Updates, Secrets. Bereitstellung: Compose in

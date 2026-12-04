@@ -1,4 +1,4 @@
-# Übergabepaket Quellenpanel (Version 1.0.0)
+# Übergabepaket Quellenpanel (Version 1.1.0)
 
 Checkliste nach dem Diensteleitfaden, Kapitel 6. Kurzfassung als Dienste-Steckbrief:
 [dienste-steckbrief.md](dienste-steckbrief.md). Jeder Punkt verweist auf die Stelle, die ihn
