@@ -1,6 +1,6 @@
 # Steckbrief Quellenpanel
 
-Dienst-ID `quellenpanel`, Version 1.0.0 plus die Änderungen unter „Unveröffentlicht“ im Changelog, Stand 03.12.2026 (Chart nach den Deployment-Vorgaben der IT). Zeilen nach dem Diensteleitfaden,
+Dienst-ID `quellenpanel`, Version 1.0.0 plus die Änderungen unter „Unveröffentlicht“ im Changelog, Stand 04.12.2026 (Chart nach den Deployment-Vorgaben der IT, Basis-Image Python 3.15). Zeilen nach dem Diensteleitfaden,
 Kapitel 6. Status: **erfüllt**, **Abweichung begründet**, **entfällt** (mit Grund) oder **offen**.
 
 | Zeile | Angabe | Status |
@@ -13,7 +13,7 @@ Kapitel 6. Status: **erfüllt**, **Abweichung begründet**, **entfällt** (mit G
 | **Clusterfähigkeit** | Partner und Öffentlich sind zustandslos und skalieren beliebig. Das Team hält die Daten auf einem RWO-Volume: genau 1 Pod, Strategie `Recreate`, also bei jedem Update ein kurzer Ausfall der internen Team-Ansicht (Partner und Öffentlich liefern weiter den letzten Export). Die Team-Sitzung ist ein signiertes Cookie und übersteht Neustarts. Standard in Compose und Helm ist die Team-Instanz allein (`quellenpanel`): alle Stufen über einen Port, Stufe 1 und 2 nur mit Passwort; dann bedeutet jedes Update und jeder delete-pod-Neustart einen kurzen Ausfall aller Stufen. | erfüllt (Recreate begründet) |
 | **Updates und CronJobs** | Kein CronJob: Der nächtliche Datenaufbau läuft im Team-Pod (`QE_AUTO_REFRESH_HOUR`, z. B. 3 Uhr), weil nur dieser Pod das RWO-Volume eingebunden hat; dieselbe Sperre wie der Knopf „Daten aktualisieren“. Laufzeit: Neuaufbau aus vorhandenen Daten 0,8 s; der Live-Abruf aus dem Repository ist noch im Cluster zu messen (in der Messumgebung gesperrt), Metrik `quellenpanel_rebuild_duration_seconds`. Überwachung: Alarme `QuellenpanelRebuildStale` (Daten älter als 26 h), `QuellenpanelNoData`, `QuellenpanelExportFetchFailing`. Partner/Öffentlich gleichen ihren Export alle `QE_EXPORT_POLL_MINUTES` (10) per ETag ab. | erfüllt (Laufzeit Live-Abruf offen) |
 | **Ressourcen** | Gemessen ([messung.md](../messung.md)): Speicher fest, CPU elastisch, höchstens 1 Kern je Pod. Team request 100m / 448Mi, limit 1 / 1Gi; Partner 50m / 192Mi, limit 1 / 288Mi; Öffentlich 50m / 96Mi, limit 1 / 160Mi. Team-Limit über Spitze + 30 %, weil der Live-Abruf noch nicht gemessen ist; Storage Team 2 Gi. | Abweichung begründet |
-| **Image-Größe** | 64 MB komprimiert (270 MB entpackt). Keine Modelle, keine Daten im Image. | erfüllt |
+| **Image-Größe** | 64 MB komprimiert (270 MB entpackt), gemessen mit dem Basis-Image Python 3.12; das Basis-Image Python 3.15 ist entpackt 5 MB größer. Keine Modelle, keine Daten im Image. | erfüllt |
 | **Ansprechperson** | Jan Schachtschabel. Vertretung: offen, wird vor der Übergabe eingetragen. | teilweise (Vertretung offen) |
 
 ## Funktionen: Laufzeit je Endpunkt

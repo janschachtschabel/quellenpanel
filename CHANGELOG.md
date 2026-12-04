@@ -8,6 +8,9 @@ Je Release die Änderungen und die **Hinweise für den Betrieb**. Format nach
 
 ### Hinweise für den Betrieb
 
+- **Basis-Image Python 3.15** (`python:3.15-slim`, per Digest gepinnt) statt 3.12; die CI (GitHub und
+  GitLab) testet jetzt ebenfalls mit 3.15. Alle Backend-Tests liefen vorab im 3.15-Image grün.
+  Dazu uvicorn 0.55.0, httpx ab 0.29 (Tests) und `docker/login-action` v4.
 - **Helm-Chart neu nach den Deployment-Vorgaben der IT (02.12.2026).** Vor der Installation
   `helm dependency update deploy/helm/quellenpanel` (holt die edu-sharing Common Lib 1.x.x). Ohne
   eigene Values entsteht EINE Instanz `quellenpanel` (Rolle team) wie im Compose-Standard; Ingress,
