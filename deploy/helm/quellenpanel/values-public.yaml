@@ -1,14 +1,11 @@
-# Public instance (tier 0): source list and widgets. Holds only the tier-0 export.
+# OPTIONAL separate public instance (tier 0): source list and widgets. Holds only the tier-0 export,
+# fetched from the team instance "quellenpanel" in the same namespace.
 #   helm upgrade --install quellenpanel-public deploy/helm/quellenpanel -f deploy/helm/quellenpanel/values-public.yaml
+nameOverride: quellenpanel-public
 config:
   role: public
-  exportSource: http://quellenpanel-team-internal:9090/internal/exports/stufe{tier}.json
+  exportSource: http://quellenpanel:9090/internal/exports/stufe{tier}.json
 replicaCount: 2
-networkPolicy:
-  enabled: true
-ingress:
-  hosts:
-  - quellen.example.de
 resources:   # gemessen, siehe docs/messung.md (Limit ≈ Spitze + 25 %)
   requests:
     cpu: 50m

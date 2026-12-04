@@ -6,7 +6,7 @@ tests:
 # Data 25 h old, growing: no alert at 25 h, alert once 26 h (+15 m "for") are passed.
 - interval: 1m
   input_series:
-  - series: 'quellenpanel_data_age_seconds{job="quellenpanel-team-internal"}'
+  - series: 'quellenpanel_data_age_seconds{namespace="quellenpanel",job="quellenpanel"}'
     values: '90000+60x120'
   alert_rule_test:
   - eval_time: 0m
@@ -20,11 +20,12 @@ tests:
     exp_alerts:
     - exp_labels:
         severity: warning
-        job: quellenpanel-team-internal
+        namespace: quellenpanel
+        job: quellenpanel
 # Never any data (NaN): no-data alert after 6 h, not before.
 - interval: 10m
   input_series:
-  - series: 'quellenpanel_data_age_seconds{job="quellenpanel-team-internal"}'
+  - series: 'quellenpanel_data_age_seconds{namespace="quellenpanel",job="quellenpanel"}'
     values: 'NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN NaN'
   alert_rule_test:
   - eval_time: 5h
@@ -41,7 +42,7 @@ tests:
 # Only errors for 30 min → export alert; errors next to successful fetches → none.
 - interval: 1m
   input_series:
-  - series: 'quellenpanel_export_fetch_total{job="quellenpanel-public-internal",tier="0",result="error"}'
+  - series: 'quellenpanel_export_fetch_total{namespace="quellenpanel",job="quellenpanel-public",tier="0",result="error"}'
     values: '0+1x60'
   alert_rule_test:
   - eval_time: 40m
@@ -51,9 +52,9 @@ tests:
         severity: warning
 - interval: 1m
   input_series:
-  - series: 'quellenpanel_export_fetch_total{job="quellenpanel-public-internal",tier="0",result="error"}'
+  - series: 'quellenpanel_export_fetch_total{namespace="quellenpanel",job="quellenpanel-public",tier="0",result="error"}'
     values: '0+1x60'
-  - series: 'quellenpanel_export_fetch_total{job="quellenpanel-public-internal",tier="0",result="not_modified"}'
+  - series: 'quellenpanel_export_fetch_total{namespace="quellenpanel",job="quellenpanel-public",tier="0",result="not_modified"}'
     values: '0+1x60'
   alert_rule_test:
   - eval_time: 40m
@@ -62,9 +63,9 @@ tests:
 # 10 % errors for 20 min → 5xx alert.
 - interval: 1m
   input_series:
-  - series: 'http_requests_total{job="quellenpanel-team-internal",route="/api/sources",method="GET",status="500"}'
+  - series: 'http_requests_total{namespace="quellenpanel",job="quellenpanel",route="/api/sources",method="GET",status="500"}'
     values: '0+1x40'
-  - series: 'http_requests_total{job="quellenpanel-team-internal",route="/api/sources",method="GET",status="200"}'
+  - series: 'http_requests_total{namespace="quellenpanel",job="quellenpanel",route="/api/sources",method="GET",status="200"}'
     values: '0+9x40'
   alert_rule_test:
   - eval_time: 25m

@@ -7,7 +7,7 @@ Alarme, Logs und Tracing, Erststart, Daten-Updates, Secrets. Bereitstellung: Com
 
 ## Rollen und Zustand
 
-Ein Image, drei Instanzen (`QE_ROLE`):
+Ein Image, eine Rolle je Instanz (`QE_ROLE`). Standard in Compose und Helm ist eine Instanz `team` für alle Stufen; `partner` und `public` sind optionale getrennte Instanzen:
 
 | Rolle | Stufe | Zustand | Skalierung |
 |---|---|---|---|
@@ -16,10 +16,10 @@ Ein Image, drei Instanzen (`QE_ROLE`):
 | `public` | 0 (Quellenliste, Widgets) | nur Export Stufe 0, vom Team geholt | zustandslos, beliebig |
 
 Ohne `QE_ROLE` (und ohne `QE_PUBLIC_ONLY`) läuft eine Instanz als `team`; das ist für die lokale
-Entwicklung gedacht. Das Helm-Chart setzt immer eine Rolle (Standard `public`), Compose ebenfalls.
-Eine Team-Instanz gehört im Kubernetes-Betrieb hinter VPN/SSO: Sie hält alle Daten und die Schreibrouten. Stufe 1 und 2 sind dort nur mit ihrem Passwort erreichbar.
+Entwicklung gedacht. Das Helm-Chart setzt immer eine Rolle (Standard `team`, Name `quellenpanel`), Compose ebenfalls.
+Die Team-Instanz hält alle Daten und die Schreibrouten; Stufe 1 und 2 sind dort nur mit ihrem Passwort erreichbar. Wer den Team-Bereich zusätzlich abschirmen will, nutzt getrennte Instanzen und legt den Team-Ingress hinter VPN/SSO.
 
-Partner und Öffentlich halten nie die internen Daten. Sie holen `stufe{tier}.json` vom internen Port
+Getrennte Partner- und Öffentlich-Instanzen halten nie die internen Daten. Sie holen `stufe{tier}.json` vom internen Port
 des Teams (ETag, alle `QE_EXPORT_POLL_MINUTES`, solange ein Export fehlt alle 15 s) und behalten bei
 Fehlern den letzten gültigen Stand, auch als Kopie in `/tmp`.
 
@@ -125,7 +125,11 @@ Dateien auf dem Volume:
 
 Dazu die Prozess-Metriken von `prometheus_client`.
 
-## Alarme (PrometheusRule, `metrics.prometheusRule.enabled`)
+## Alarme (PrometheusRule, `global.metrics.rules.enabled`)
+
+Jede Regel lässt sich unter `config.metrics.rules.<regel>` (`rebuildStale`, `noData`, `high5xx`,
+`exportFetchFailing`) mit `enabled`, `for` und `labels` einstellen; alle Ausdrücke sind auf den
+Namespace des Release begrenzt.
 
 | Alarm | Bedingung | Rolle |
 |---|---|---|
@@ -181,8 +185,7 @@ Regeln sind mit `promtool test rules deploy/helm/quellenpanel/tests/rules-test.y
 | `LOG_FORMAT`, `LOG_LEVEL` | alle | | Logs |
 | `QE_PORT`, `QE_INTERNAL_PORT`, `QE_HOST` | alle | | Ports (8080, 9090) und Bind-Adresse (`0.0.0.0`) |
 
-**Passwörter und Sitzungsschlüssel wechseln:** Wert im Secret ändern (Helm: `config.existingSecret`
-oder die Werte im Chart-Secret; Compose: `deploy/.env`), dann die Pods neu starten
+**Passwörter und Sitzungsschlüssel wechseln:** Wert im Secret ändern (Helm: das Secret aus `config.existingSecret`; Compose: `deploy/.env`), dann die Pods neu starten
 (`kubectl rollout restart deployment/<release>` bzw. `docker compose up -d`). Ein neues
 `QE_TEAM_PASSWORD` oder `QE_TIER1_PASSWORD` gilt ab dem Neustart; bestehende Team-Sitzungen laufen
 weiter, bis sie ablaufen (12 h). Ein neues `QE_SESSION_SECRET` beendet sofort alle Team-Sitzungen; ohne die Variable tut das das Löschen von `session.key` im Datenordner und ein Neustart.

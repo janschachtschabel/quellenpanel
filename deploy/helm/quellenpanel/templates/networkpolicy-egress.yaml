@@ -1,0 +1,43 @@
+{{- /*
+Outgoing traffic (Leitfaden: "ausgehend nur DNS und was der Dienst braucht"). The common lib renders
+ingress rules only (IT open point 5), so this is a NetworkPolicy of its own. Same switch as the lib
+(networkPolicy.enabled, else global.cluster.networkPolicy.enabled), plus networkPolicy.egress.enabled.
+*/}}
+{{- if and (include "edusharing_common_lib.networkpolicy.enabled" .) .Values.networkPolicy.egress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "edusharing_common_lib.names.name" . }}-egress
+  labels: {{ include "edusharing_common_lib.labels.app" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{ include "edusharing_common_lib.labels.app" . | nindent 6 }}
+  policyTypes:
+  - Egress
+  egress:
+  # DNS.
+  - ports:
+    - port: 53
+      protocol: UDP
+    - port: 53
+      protocol: TCP
+  # HTTPS: repository (search, previews, rebuild), vocabs.openeduhub.de, the seed URL. Their addresses are
+  # not fixed, so the port is the boundary (narrow it with FQDN rules of the CNI if available).
+  - ports:
+    - port: 443
+      protocol: TCP
+  {{- if ne .Values.config.role "team" }}
+  # Partner/public: the team instance's management port (exports).
+  - to:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: {{ .Values.networkPolicy.egress.exportServer | quote }}
+    ports:
+    - port: {{ .Values.service.port.management }}
+      protocol: TCP
+  {{- end }}
+  {{- /* networkPolicy.egress.extra: more rules, e.g. an http:// seed or export source */}}
+  {{- with .Values.networkPolicy.egress.extra }}
+  {{- toYaml . | nindent 2 }}
+  {{- end }}
+{{- end }}

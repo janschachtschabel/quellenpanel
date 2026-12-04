@@ -1,59 +1,67 @@
-{{- if .Values.metrics.prometheusRule.enabled }}
-{{- $job := printf "%s-internal" (include "quellenpanel.fullname" .) }}
+{{- if .Capabilities.APIVersions.Has "monitoring.coreos.com/v1" }}
+{{- $rules := .Values.config.metrics.rules }}
+{{- $team := or $rules.rebuildStale.enabled $rules.noData.enabled }}
+{{- $any := or $rules.high5xx.enabled (ternary $team $rules.exportFetchFailing.enabled (eq .Values.config.role "team")) }}
+{{- /* No object without a rule: an empty rule group is rejected by some operator versions. */}}
+{{- if and .Values.global.metrics.rules.enabled $any }}
+{{- $name := include "edusharing_common_lib.names.name" . }}
+{{- /* job = Service name (ServiceMonitor default); limited to the release namespace */}}
+{{- $sel := printf "namespace=\"%s\",job=\"%s\"" .Release.Namespace $name }}
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
-  name: {{ include "quellenpanel.fullname" . }}
-  labels:
-    {{- include "quellenpanel.labels" . | nindent 4 }}
-    {{- with .Values.metrics.prometheusRule.labels }}
-    {{- toYaml . | nindent 4 }}
-    {{- end }}
+  name: {{ $name }}
+  labels: {{ include "edusharing_common_lib.labels.app" . | nindent 4 }}
 spec:
   groups:
-  - name: {{ include "quellenpanel.fullname" . }}
+  - name: {{ $name }}
     rules:
-    # Keep in sync with tests/rules.yaml (rendered for job quellenpanel-team-internal / -public-internal).
+    # Keep in sync with tests/rules.yaml (rendered for namespace quellenpanel, jobs quellenpanel and quellenpanel-public).
     {{- if eq .Values.config.role "team" }}
+    {{- with .Values.config.metrics.rules.rebuildStale }}{{ if .enabled }}
     - alert: QuellenpanelRebuildStale
       # Age of the served data (from its generatedAt), so a pod restart does not reset it.
-      expr: quellenpanel_data_age_seconds{job="{{ $job }}"} > 26 * 3600
-      for: 15m
-      labels:
-        severity: warning
+      expr: quellenpanel_data_age_seconds{ {{- $sel -}} } > 26 * 3600
+      for: {{ .for }}
+      labels: {{ toYaml .labels | nindent 8 }}
       annotations:
         summary: "Quellenpanel-Daten älter als 26 Stunden"
-        description: "Der nächtliche Datenaufbau ist ausgeblieben oder fehlgeschlagen (Status: GET /health auf Port 9090)."
+        description: "Der nächtliche Datenaufbau ist ausgeblieben oder fehlgeschlagen (Status: GET /health auf dem Management-Port)."
+    {{- end }}{{ end }}
+    {{- with .Values.config.metrics.rules.noData }}{{ if .enabled }}
     - alert: QuellenpanelNoData
       # No data at all (age NaN, or no scrape): the first build has not finished or failed.
-      expr: absent(quellenpanel_data_age_seconds{job="{{ $job }}"} >= 0)
-      for: 6h
-      labels:
-        severity: warning
+      expr: absent(quellenpanel_data_age_seconds{ {{- $sel -}} } >= 0)
+      for: {{ .for }}
+      labels: {{ toYaml .labels | nindent 8 }}
       annotations:
-        summary: "Quellenpanel-Team hat seit 6 Stunden keine Daten"
-        description: "Erster Datenaufbau läuft noch oder ist fehlgeschlagen: GET /health auf Port 9090 (rebuild.last), dann „Daten aktualisieren“ oder QE_SEED_URL prüfen."
+        summary: "Quellenpanel hat seit {{ .for }} keine Daten"
+        description: "Erster Datenaufbau läuft noch oder ist fehlgeschlagen: GET /health auf dem Management-Port (rebuild.last), dann „Daten aktualisieren“ oder QE_SEED_URL prüfen."
+    {{- end }}{{ end }}
     {{- else }}
+    {{- with .Values.config.metrics.rules.exportFetchFailing }}{{ if .enabled }}
     - alert: QuellenpanelExportFetchFailing
       expr: |
-        sum(increase(quellenpanel_export_fetch_total{job="{{ $job }}",result="error"}[30m])) > 0
+        sum(increase(quellenpanel_export_fetch_total{ {{- $sel -}} ,result="error"}[30m])) > 0
         unless
-        sum(increase(quellenpanel_export_fetch_total{job="{{ $job }}",result=~"ok|not_modified"}[30m])) > 0
-      for: 5m
-      labels:
-        severity: warning
+        sum(increase(quellenpanel_export_fetch_total{ {{- $sel -}} ,result=~"ok|not_modified"}[30m])) > 0
+      for: {{ .for }}
+      labels: {{ toYaml .labels | nindent 8 }}
       annotations:
-        summary: "Quellenpanel ({{ .Values.config.role }}) holt den Export seit 30 Minuten nicht"
+        summary: "Quellenpanel ({{ $.Values.config.role }}) holt den Export seit 30 Minuten nicht"
         description: "Die Instanz liefert den letzten gültigen Stand weiter aus; prüfen, ob die Team-Instanz erreichbar ist."
+    {{- end }}{{ end }}
     {{- end }}
+    {{- with .Values.config.metrics.rules.high5xx }}{{ if .enabled }}
     - alert: QuellenpanelHigh5xx
       expr: |
-        sum(rate(http_requests_total{job="{{ $job }}",status=~"5.."}[10m]))
-          / sum(rate(http_requests_total{job="{{ $job }}"}[10m])) > 0.05
-      for: 10m
-      labels:
-        severity: critical
+        sum(rate(http_requests_total{ {{- $sel -}} ,status=~"5.."}[10m]))
+          / sum(rate(http_requests_total{ {{- $sel -}} }[10m])) > 0.05
+      for: {{ .for }}
+      labels: {{ toYaml .labels | nindent 8 }}
       annotations:
-        summary: "Quellenpanel ({{ .Values.config.role }}): mehr als 5 % Serverfehler"
+        summary: "Quellenpanel ({{ $.Values.config.role }}): mehr als 5 % Serverfehler"
         description: "Mehr als 5 % der Anfragen enden mit 5xx (Logs nach trace_id durchsuchen)."
+    {{- end }}{{ end }}
+{{- end }}
 {{- end }}

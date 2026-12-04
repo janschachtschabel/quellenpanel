@@ -51,12 +51,13 @@ docker compose -f deploy/docker-compose.yml up -d
 Team auf `127.0.0.1:8082`, Partner auf `8081`, Öffentlich auf `8080`. Eine Variante mit
 automatischem HTTPS (Caddy) liegt daneben.
 
-**Kubernetes mit Helm** (eine Release je Rolle, Details in
+**Kubernetes mit Helm** (Standard eine Instanz für alle Stufen wie in Compose, Details in
 [`deploy/helm/quellenpanel/README.md`](deploy/helm/quellenpanel/README.md)):
 
 ```bash
-helm upgrade --install quellenpanel-team    deploy/helm/quellenpanel -f deploy/helm/quellenpanel/values-team.yaml \
-  --set config.existingSecret=quellenpanel-team-secrets
+helm dependency update deploy/helm/quellenpanel   # edu-sharing Common Lib
+helm upgrade --install quellenpanel deploy/helm/quellenpanel --set config.existingSecret=quellenpanel-secrets
+# optional getrennte Instanzen:
 helm upgrade --install quellenpanel-partner deploy/helm/quellenpanel -f deploy/helm/quellenpanel/values-partner.yaml
 helm upgrade --install quellenpanel-public  deploy/helm/quellenpanel -f deploy/helm/quellenpanel/values-public.yaml
 ```
@@ -86,7 +87,7 @@ gefilterte Liste gibt es als CSV, JSON oder Tabellen-PDF.
 | Stufe 2 (Team) | `QE_TEAM_PASSWORD` (Secret) | ohne Passwort gibt es keinen Team-Zugang; Login über den Knopf **Audit** |
 | Team-Sitzung | `QE_SESSION_SECRET` (Secret, `openssl rand -hex 32`) | signiertes Cookie für 12 h; mit festem Schlüssel übersteht die Anmeldung Neustarts |
 | Team-Instanz abschirmen | Ingress hinter VPN/SSO (empfohlen) | die Team-Instanz hält alle Daten und die Schreibrouten; öffentlich erreichbar schützen sie nur die Passwörter und die Fehlversuchsbremse |
-| Port 9090 (Exporte, Metriken) | `networkPolicy.enabled` (in `values-team.yaml` an) | nur Quellenpanel-Pods und Monitoring erreichen ihn; nie veröffentlichen |
+| Port 9090 (Exporte, Metriken) | `networkPolicy.enabled` bzw. `global.cluster.networkPolicy.enabled` | nur Monitoring und getrennte Quellenpanel-Instanzen erreichen ihn; nie veröffentlichen |
 | Team-Login aus fremder Seite | `QE_ALLOWED_ORIGINS` | nur für eingebettete Team-Ansichten, nur über HTTPS |
 
 **Hinter der b-api** (optional): Die API-Endpunkte können hinter dem Dienste-Proxy der b-api liegen.

@@ -1,14 +1,15 @@
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ include "quellenpanel.fullname" . }}-env
-  labels: {{ include "quellenpanel.labels" . | nindent 4 }}
+  name: {{ include "edusharing_common_lib.names.name" . }}-env
+  labels: {{ include "edusharing_common_lib.labels" . | nindent 4 }}
 data:
   QE_ROLE: {{ .Values.config.role | quote }}
   QE_PROFILE: {{ .Values.config.profile | quote }}
   QE_DATA_DIR: "/data"
-  LOG_FORMAT: {{ .Values.log.format | quote }}
-  LOG_LEVEL: {{ .Values.log.level | quote }}
+  LOG_FORMAT: {{ .Values.config.logFormat | quote }}
+  # global.debug forces DEBUG.
+  LOG_LEVEL: {{ include "quellenpanel.logLevel" . | quote }}
   TRUST_PROXY: {{ ternary "1" "" .Values.config.trustProxy | quote }}
   QE_ALLOWED_ORIGINS: {{ .Values.config.allowedOrigins | quote }}
   QE_FRAME_ANCESTORS: {{ .Values.config.frameAncestors | quote }}
@@ -17,7 +18,7 @@ data:
   QE_SEED_URL: {{ .Values.config.seedUrl | quote }}
   QE_AUTO_REFRESH_HOUR: {{ .Values.config.autoRefreshHour | quote }}
   {{- else }}
-  QE_EXPORT_SOURCE: {{ required "config.exportSource is required for the partner/public roles" .Values.config.exportSource | quote }}
+  QE_EXPORT_SOURCE: {{ .Values.config.exportSource | quote }}
   QE_EXPORT_POLL_MINUTES: {{ .Values.config.exportPollMinutes | quote }}
   {{- end }}
   QE_REPO_URL: {{ .Values.config.repoUrl | quote }}

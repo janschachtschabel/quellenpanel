@@ -1,11 +1,12 @@
-{{- if .Values.global.cluster.pdb.enabled }}
+{{- /* Only with more than one pod: a PDB on the single team pod would block every node drain. */}}
+{{- if and .Values.global.cluster.pdb.enabled (ne .Values.config.role "team") (gt (int .Values.replicaCount) 1) }}
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
-  name: {{ include "quellenpanel.fullname" . }}
-  labels: {{ include "quellenpanel.labels" . | nindent 4 }}
+  name: {{ include "edusharing_common_lib.names.name" . }}
+  labels: {{ include "edusharing_common_lib.labels" . | nindent 4 }}
 spec:
   minAvailable: 1
   selector:
-    matchLabels: {{ include "quellenpanel.selectorLabels" . | nindent 6 }}
+    matchLabels: {{ include "edusharing_common_lib.labels.app" . | nindent 6 }}
 {{- end }}

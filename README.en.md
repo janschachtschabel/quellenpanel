@@ -52,12 +52,13 @@ docker compose -f deploy/docker-compose.yml up -d
 Team on `127.0.0.1:8082`, partner on `8081`, public on `8080`. A variant with automatic HTTPS
 (Caddy) sits next to it.
 
-**Kubernetes with Helm** (one release per role, details in
+**Kubernetes with Helm** (default one instance for every tier, like Compose; details in
 [`deploy/helm/quellenpanel/README.md`](deploy/helm/quellenpanel/README.md)):
 
 ```bash
-helm upgrade --install quellenpanel-team    deploy/helm/quellenpanel -f deploy/helm/quellenpanel/values-team.yaml \
-  --set config.existingSecret=quellenpanel-team-secrets
+helm dependency update deploy/helm/quellenpanel   # edu-sharing common lib
+helm upgrade --install quellenpanel deploy/helm/quellenpanel --set config.existingSecret=quellenpanel-secrets
+# optional separate instances:
 helm upgrade --install quellenpanel-partner deploy/helm/quellenpanel -f deploy/helm/quellenpanel/values-partner.yaml
 helm upgrade --install quellenpanel-public  deploy/helm/quellenpanel -f deploy/helm/quellenpanel/values-public.yaml
 ```
@@ -87,7 +88,7 @@ is available as CSV, JSON or table PDF.
 | Tier 2 (team) | `QE_TEAM_PASSWORD` (secret) | without a password there is no team access; log in via the **Audit** button |
 | Team session | `QE_SESSION_SECRET` (secret, `openssl rand -hex 32`) | signed cookie for 12 h; with a fixed key logins survive restarts |
 | Shield the team instance | ingress behind VPN/SSO (recommended) | the team instance holds all data and the write routes; when public, only the passwords and the failed-attempt brake protect them |
-| Port 9090 (exports, metrics) | `networkPolicy.enabled` (on in `values-team.yaml`) | only Quellenpanel pods and monitoring reach it; never publish it |
+| Port 9090 (exports, metrics) | `networkPolicy.enabled` or `global.cluster.networkPolicy.enabled` | only monitoring and separate Quellenpanel instances reach it; never publish it |
 | Team login from another site | `QE_ALLOWED_ORIGINS` | only for embedded team views, HTTPS only |
 
 **Behind the b-api** (optional): the API endpoints can sit behind the b-api services proxy. The

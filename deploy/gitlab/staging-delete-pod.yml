@@ -1,0 +1,16 @@
+# Included by .gitlab-ci.yml only when K8S_STAGING_AGENT and K8S_STAGING_NAMESPACE are set.
+# delete-pod component of edu-sharing (scm.edu-sharing.com only); see Deployment-Vorgaben der IT, 7.
+# Assumption (not testable from here): the component accepts CI variables as inputs, like the b-api's
+# deploy-k8s-custom job with $K8S_CLUSTER_AGENT. If it validates inputs literally, put the values here.
+include:
+  - component: ${CI_SERVER_FQDN}/edu-sharing/ci-cd-components/kubernetes/delete-pod@main
+    inputs:
+      suffix: "-staging"
+      cluster-agent: $K8S_STAGING_AGENT
+      cluster-namespace: $K8S_STAGING_NAMESPACE
+      pod-name: "^quellenpanel-[0-9a-z]+-[0-9a-z]+$"
+
+# Job aus der Komponente: deploy-k8s + suffix. Erst nach Tests und Image (Stage deploy).
+deploy-k8s-staging:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $K8S_STAGING_BRANCH && $DOCKER_REGISTRY'

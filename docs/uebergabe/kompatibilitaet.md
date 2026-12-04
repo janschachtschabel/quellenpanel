@@ -8,9 +8,10 @@ Eintrag für die gemeinsame Tabelle aller Dienste (Diensteleitfaden, Kapitel 6).
 
 Erläuterung:
 
-- **braucht Dienste:** Kein anderer Dienst hinter der b-api. Die drei Instanzen (team, partner,
-  public) sind ein Dienst aus einem Image; Partner und Öffentlich holen ihren Export von der
-  Team-Instanz desselben Release.
+- **braucht Dienste:** Kein anderer Dienst hinter der b-api. Standard ist eine Instanz
+  `quellenpanel` für alle Stufen. Die optionalen getrennten Instanzen (`quellenpanel-partner`,
+  `quellenpanel-public`) sind derselbe Dienst aus demselben Image und holen ihren Export von
+  `quellenpanel` im selben Namespace.
 - **Repository-Bezug „direkt“:** Die Team-Instanz liest Quelldatensätze, Facetten und
   Node-Metadaten über die öffentliche Such- und Node-API (`QE_REPO_URL`). Partner und Öffentlich
   rufen das Repository nur für Beispielinhalte einer Quelle und für Vorschaubilder auf. Welche

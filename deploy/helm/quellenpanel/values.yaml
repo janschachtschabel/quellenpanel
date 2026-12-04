@@ -1,44 +1,71 @@
 ########################################################################################################################
-# GLOBAL
+# GLOBAL (same keys and meaning as the b-api chart; inherited when installed as a subchart)
 ########################################################################################################################
 
 ## @section Global parameters
 global:
 
-  ## @param global.annotations Define global annotations added to every pod
+  ## @param global.annotations Annotations added to every pod
   annotations: {}
 
   cluster:
 
     cert:
-      ## @param global.cluster.cert.annotations Set custom global cert annotations on the ingress
+      ## @param global.cluster.cert.annotations Certificate annotations merged into the ingress annotations
       annotations: {}
 
-    ## @param global.cluster.domain Set global domain for the cluster
-    domain: cluster.local
-
     ingress:
-      ## @param global.cluster.ingress.ingressClassName Set global ingress class name
-      ingressClassName: "nginx"
+      ## @param global.cluster.ingress.ingressClassName Ingress class
+      ingressClassName: nginx
 
-    pdb:
-      ## @param global.cluster.pdb.enabled Enable PodDisruptionBudget
+    istio:
+      ## @param global.cluster.istio.enabled Istio service mesh instead of an ingress (the ingress is not rendered)
       enabled: false
 
-  ## @param global.debug Enable global debugging
+    networkPolicy:
+      ## @param global.cluster.networkPolicy.enabled Render NetworkPolicies (needs the namespaces of ingress and monitoring, see the common lib)
+      enabled: false
+      ## @param global.cluster.networkPolicy.strict Empty clients list: nobody instead of the whole namespace
+      strict: false
+      ## @param global.cluster.networkPolicy.extraIngress Additional ingress rules for all charts
+      extraIngress: []
+
+    pdb:
+      ## @param global.cluster.pdb.enabled Render a PodDisruptionBudget (minAvailable 1)
+      enabled: false
+
+    storage:
+      data:
+        ## @param global.cluster.storage.data.spec Extra PVC spec of the data volume, e.g. {storageClassName: longhorn}
+        spec: {}
+
+  ## @param global.debug Enable debugging (log level DEBUG)
   debug: false
 
   image:
-    ## @param global.image.pullPolicy Set global image pullPolicy
-    pullPolicy: IfNotPresent
-    ## @param global.image.pullSecrets Set global image pullSecrets
+    ## @param global.image.pullPolicy Image pull policy of all containers (Always: a branch tag pulls the new image on every pod start)
+    pullPolicy: Always
+    ## @param global.image.pullSecrets Image pull secrets
     pullSecrets: []
-    ## @param global.image.registry Set global image container registry
+    ## @param global.image.registry Image registry
     registry: docker.edu-sharing.com
-    ## @param global.image.repository Set global image container repository (path under the registry)
-    repository: projects/wlo/quellenpanel
+    ## @param global.image.repository Path below the registry (the image name follows, see image.name)
+    repository: projects/wlo
 
-  ## @param global.security Set global custom pod security context parameters (merged into podSecurityContext)
+  metrics:
+    rules:
+      ## @param global.metrics.rules.enabled Render the PrometheusRule (only if the cluster knows monitoring.coreos.com/v1)
+      enabled: false
+    scrape:
+      ## @param global.metrics.scrape.interval Scrape interval
+      interval: 60s
+      ## @param global.metrics.scrape.timeout Scrape timeout
+      timeout: 60s
+    servicemonitor:
+      ## @param global.metrics.servicemonitor.enabled Render the ServiceMonitor (only if the cluster knows monitoring.coreos.com/v1)
+      enabled: false
+
+  ## @param global.security Pod security context merged into podSecurityContext
   security: {}
 
 ########################################################################################################################
@@ -46,239 +73,184 @@ global:
 ########################################################################################################################
 
 ## @section Local parameters
-## @param nameOverride Override the chart name used for resource names
-nameOverride: ""
-## @param fullnameOverride Fully override the generated resource name
-fullnameOverride: ""
+
+## @param nameOverride Name of all objects (= service id). Separate instances: quellenpanel-partner, quellenpanel-public
+nameOverride: quellenpanel
 
 image:
-  ## @param image.name Override image repository (defaults to global.image.registry/global.image.repository)
-  name: ""
-  ## @param image.tag Set image tag (defaults to .Chart.AppVersion)
+  ## @param image.registry Overrides global.image.registry for this chart ("" = global)
+  registry: ""
+  ## @param image.repository Overrides global.image.repository for this chart ("" = global)
+  repository: ""
+  ## @param image.name Image name
+  name: quellenpanel
+  ## @param image.tag Image tag ("" = chart appVersion: X.Y.Z for a release, the branch slug for a branch chart 0.0.0-<slug>)
   tag: ""
 
-########################################################################################################################
-
-## @param replicaCount Replicas for the partner/public roles (they hold only the export). The team role
-##                     always runs exactly 1 replica with strategy Recreate (rebuild job + data volume).
+## @param replicaCount Pods of the partner/public roles (they hold only the export). The team role always runs
+##                     exactly 1 pod with strategy Recreate (data volume ReadWriteOnce, one rebuild at a time).
 replicaCount: 1
 
-########################################################################################################################
-
 service:
-  ## @param service.type Set service type
-  type: ClusterIP
-  ## @param service.port Set service port (cluster-internal) of the API/SPA; the container listens on 8080
-  port: 8080
-  ## @param service.internalPort Port of the second Service "<fullname>-internal" (container port 9090:
-  ##        /health, /ready, /metrics, /internal/exports). Never route an ingress to it.
-  internalPort: 9090
-
-########################################################################################################################
+  port:
+    api:
+      ## @param service.port.api.internal Container port of the API and the web UI
+      internal: 8080
+      ## @param service.port.api.external Service port of the API and the web UI
+      external: 8080
+    ## @param service.port.management Port for /health, /ready, /metrics and /internal/exports (container and Service). Never behind an ingress
+    management: 9090
 
 ingress:
-
-  ## @param ingress.enabled Enable ingress
-  enabled: true
-
+  ## @param ingress.enabled Render an ingress (API port only). Needed for the web UI and widgets in browsers
+  enabled: false
+  ## @param ingress.annotations Ingress annotations (the defaults suit ingress-nginx)
   annotations:
-    ## @param ingress.annotations.nginx.ingress.kubernetes.io/proxy-body-size Max request body size (the API caps bodies at 1 MB)
     nginx.ingress.kubernetes.io/proxy-body-size: "2m"
-    ## @param ingress.annotations.nginx.ingress.kubernetes.io/proxy-read-timeout Set proxy-read-timeout on nginx ingress
     nginx.ingress.kubernetes.io/proxy-read-timeout: "180"
-    ## @param ingress.annotations.nginx.ingress.kubernetes.io/proxy-send-timeout Set proxy-send-timeout on nginx ingress
     nginx.ingress.kubernetes.io/proxy-send-timeout: "180"
-    ## @param ingress.annotations.nginx.ingress.kubernetes.io/proxy-buffering Disable response buffering — stream the SPA bundle + API directly (single uvicorn worker)
     nginx.ingress.kubernetes.io/proxy-buffering: "off"
-
-  ## @param ingress.hosts Set ingress hosts
-  hosts:
-  - quellenpanel.127.0.0.1.nip.io
-
-  ## @param ingress.paths Set paths served from the host
-  paths:
-  - /
-
-  ## @param ingress.tls Set TLS for ingress
-  #  - secretName: quellenpanel-tls
-  #    hosts:
-  #    - quellenpanel.example.de
+  ## @param ingress.hosts Host names, e.g. [quellenpanel.example.com]
+  hosts: []
+  ## @param ingress.tls TLS configuration, e.g. [{secretName: quellenpanel-tls, hosts: [quellenpanel.example.com]}]
   tls: []
+  ## @param ingress.paths Public paths
+  paths: [/]
 
-########################################################################################################################
+networkPolicy:
+  ## @param networkPolicy.enabled Overrides global.cluster.networkPolicy.enabled (null: global value)
+  enabled: null
+  ## @param networkPolicy.clients Apps (app.kubernetes.io/name) of the same namespace that may call the API port; the ingress controller is added when ingress.enabled
+  clients: [bildungs-api]
+  ## @param networkPolicy.exportClients Team role: apps of the same namespace that fetch exports from the management port (separate instances)
+  exportClients: [quellenpanel-partner, quellenpanel-public]
+  ## @param networkPolicy.extraIngress Additional ingress rules, e.g. the b-api from another namespace
+  extraIngress: []
+  egress:
+    ## @param networkPolicy.egress.enabled Also limit outgoing traffic (own NetworkPolicy <name>-egress): DNS, HTTPS 443, partner/public to the team's management port
+    enabled: true
+    ## @param networkPolicy.egress.exportServer Partner/public: app name of the team instance they fetch the export from
+    exportServer: quellenpanel
+    ## @param networkPolicy.egress.extra Additional egress rules, e.g. an http:// seed or export source on another port
+    extra: []
 
-## @section Application configuration
-## One release per role. Secrets (passwords, session key) go into the chart Secret, or into an existing
-## Secret (config.existingSecret) with the keys QE_TEAM_PASSWORD, QE_TIER1_PASSWORD, QE_SESSION_SECRET.
+## @section Application configuration (environment variables of the container, ConfigMap <name>-env)
 config:
-
-  ## @param config.role Instance role: public (tier 0), partner (tier 1, password) or team (tier 2, data owner)
-  role: public
+  ## @param config.role Instance role. team (default) = ONE instance for every tier on one port, tier 1/2 only with
+  ##        password, data owner with volume. partner/public = optional separate instances that fetch their export
+  role: team
   ## @param config.profile Repository profile (profiles/<id>/profil.toml in the image)
   profile: wlo
-  ## @param config.teamPassword Team role: enables tier 2 (Audit). Empty ⇒ no team access (fail-closed). Secret.
-  teamPassword: ""
-  ## @param config.tier1Password Partner role: password for tier 1 (Steckbrief). Empty ⇒ tier 1 closed. Secret.
-  tier1Password: ""
-  ## @param config.sessionSecret Team role: HMAC key for team sessions (e.g. openssl rand -hex 32). Empty ⇒ logins end on restart. Secret.
-  sessionSecret: ""
-  ## @param config.existingSecret Use this existing Secret for the three secret keys instead of the chart's Secret
+  ## @param config.existingSecret Secret with the keys QE_TEAM_PASSWORD, QE_TIER1_PASSWORD, QE_SESSION_SECRET (each optional).
+  ##        "" = no secret: tier 1 and tier 2 stay closed (fail-closed); the team keeps its session key on the volume
   existingSecret: ""
-  ## @param config.exportSource Partner/public: URL of the team's export, "{tier}" is replaced (e.g. http://quellenpanel-team-internal:9090/internal/exports/stufe{tier}.json)
-  exportSource: http://quellenpanel-team-internal:9090/internal/exports/stufe{tier}.json
+  ## @param config.logLevel Log level (DEBUG, INFO, WARNING, ERROR); global.debug forces DEBUG
+  logLevel: INFO
+  ## @param config.logFormat Log format: json (one object per line on stdout) or text (local development)
+  logFormat: json
+  ## @param config.exportSource Partner/public: URL of the team's export, "{tier}" is replaced
+  exportSource: http://quellenpanel:9090/internal/exports/stufe{tier}.json
   ## @param config.exportPollMinutes Partner/public: re-fetch interval of the export in minutes (0 = off)
   exportPollMinutes: 10
-  ## @param config.seedUrl Team: base URL with crawler.csv, korrekturen.csv, truth.json for the first start. Empty ⇒ no build until both CSVs are uploaded in the team area (the image carries no corrections)
+  ## @param config.seedUrl Team: base URL with crawler.csv, korrekturen.csv, truth.json for the first start. "" = no build until both CSVs are uploaded in the team area
   seedUrl: ""
-  ## @param config.autoRefreshHour Team: hour 0–23 for the nightly data rebuild. Empty ⇒ off (the RebuildStale alert then fires after 26 h)
-  autoRefreshHour: ""
-  ## @param config.allowedOrigins Comma-separated origins allowed a credentialed cross-origin team login (embedded widget). Empty ⇒ same-origin only
+  ## @param config.autoRefreshHour Team: hour 0–23 for the nightly data rebuild. "" = off (the rebuildStale alert then fires after 26 h)
+  autoRefreshHour: "3"
+  ## @param config.allowedOrigins Comma-separated origins allowed a credentialed cross-origin login (embedded widget). "" = same origin only
   allowedOrigins: ""
-  ## @param config.frameAncestors Who may embed the iframe widgets (/embed/…), space-separated CSP sources, e.g. "https://wirlernenonline.de". Empty ⇒ anywhere (team: 'self')
+  ## @param config.frameAncestors Who may embed the iframe widgets (/embed/…), space-separated CSP sources, e.g. "https://wirlernenonline.de". "" = anywhere (team: 'self')
   frameAncestors: ""
   ## @param config.thumbCacheMB Memory budget of the preview-image cache in MiB (0 = off); counts toward the memory limit
   thumbCacheMB: 16
   ## @param config.trustProxy Take the client IP from X-Forwarded-For (rightmost entry). Only behind an ingress that OVERWRITES the header (ingress-nginx default)
   trustProxy: true
-  ## @param config.repoUrl edu-sharing repository base — all live queries + the thumbnail proxy
+  ## @param config.repoUrl edu-sharing repository base: live queries, data rebuild, preview images
   repoUrl: https://redaktion.openeduhub.net
-  ## @param config.searchUrl WLO search base — the per-source "contents in search" link
+  ## @param config.searchUrl WLO search base: the per-source "contents in search" link
   searchUrl: https://suche.wirlernenonline.de
-  ## @param config.extraEnv Extra plain environment variables (map) injected into the container
+  ## @param config.extraEnv Extra plain environment variables (map)
   extraEnv: {}
+  metrics:
+    rules:
+      rebuildStale:
+        ## @param config.metrics.rules.rebuildStale.enabled Team: alert when the served data is older than 26 h
+        enabled: true
+        ## @param config.metrics.rules.rebuildStale.for Duration until the alert fires
+        for: 15m
+        ## @param config.metrics.rules.rebuildStale.labels Labels of the alert
+        labels:
+          severity: warning
+      noData:
+        ## @param config.metrics.rules.noData.enabled Team: alert when there is no data at all (first build failed)
+        enabled: true
+        ## @param config.metrics.rules.noData.for Duration until the alert fires
+        for: 6h
+        ## @param config.metrics.rules.noData.labels Labels of the alert
+        labels:
+          severity: warning
+      exportFetchFailing:
+        ## @param config.metrics.rules.exportFetchFailing.enabled Partner/public: alert when only failed export fetches for 30 min
+        enabled: true
+        ## @param config.metrics.rules.exportFetchFailing.for Duration until the alert fires
+        for: 5m
+        ## @param config.metrics.rules.exportFetchFailing.labels Labels of the alert
+        labels:
+          severity: warning
+      high5xx:
+        ## @param config.metrics.rules.high5xx.enabled Alert when more than 5 % of the requests end with 5xx over 10 min
+        enabled: true
+        ## @param config.metrics.rules.high5xx.for Duration until the alert fires
+        for: 10m
+        ## @param config.metrics.rules.high5xx.labels Labels of the alert
+        labels:
+          severity: critical
 
-log:
-  ## @param log.format Log format: json (one JSON object per line, default) or text
-  format: json
-  ## @param log.level Log level (DEBUG, INFO, WARNING, ERROR)
-  level: INFO
-
-########################################################################################################################
-
-## @section Data volume (team role only)
+## @section Data volume (team role only, ReadWriteOnce, kept on uninstall)
 persistence:
-  ## @param persistence.size Size of the team's data volume (/data: truth.json, raw caches, exports, CSVs)
+  ## @param persistence.size Size of the data volume (/data: truth.json, raw caches, exports, CSVs; about 25 MB used)
   size: 2Gi
-  ## @param persistence.storageClass Storage class of the volume ("" = cluster default)
-  storageClass: ""
   ## @param persistence.existingClaim Use this existing PVC instead of creating one
   existingClaim: ""
 
-########################################################################################################################
-
-## @section Network policy
-networkPolicy:
-  ## @param networkPolicy.enabled Restrict traffic: in 8080 (see ingressNamespace), 9090 only from quellenpanel pods and monitoring; out DNS, HTTPS 443, partner/public also team:9090
-  enabled: false
-  ## @param networkPolicy.monitoringNamespace Namespace of Prometheus (allowed to scrape 9090)
-  monitoringNamespace: monitoring
-  ## @param networkPolicy.ingressNamespace Namespace of the ingress controller; if set, only it reaches 8080 (empty = from anywhere)
-  ingressNamespace: ""
-  ## @param networkPolicy.extraEgress Additional egress rules (NetworkPolicy egress entries), e.g. an HTTP export source on another port
-  extraEgress: []
-
-########################################################################################################################
-
-## @section Metrics (Prometheus Operator)
-metrics:
-  serviceMonitor:
-    ## @param metrics.serviceMonitor.enabled Create a ServiceMonitor scraping /metrics on the internal Service
-    enabled: false
-    ## @param metrics.serviceMonitor.interval Scrape interval
-    interval: 30s
-    ## @param metrics.serviceMonitor.labels Extra labels (e.g. release: prometheus) so Prometheus selects it
-    labels: {}
-  prometheusRule:
-    ## @param metrics.prometheusRule.enabled Create the PrometheusRule with the alerts (RebuildStale, High5xx, ExportFetchFailing)
-    enabled: false
-    ## @param metrics.prometheusRule.labels Extra labels so Prometheus selects the rule
-    labels: {}
-
-########
-
-## @param debug Enable debugging for this release (overrides global.debug)
-debug: false
-
-########################################################################################################################
-
-## @param nodeAffinity Set node affinity
+## @section Pod
+## @param nodeAffinity Node affinity
 nodeAffinity: {}
-
-## @param tolerations Set tolerations
+## @param tolerations Tolerations
 tolerations: []
-
-## @param podAnnotations Set custom pod annotations
+## @param podAnnotations Pod annotations
 podAnnotations: {}
 
+## @param podSecurityContext Pod security context (fsGroup = uid of the image's app user)
 podSecurityContext:
-  ## @param podSecurityContext.fsGroup Set fs group (matches the image's app user, uid 10001)
   fsGroup: 10001
-  ## @param podSecurityContext.fsGroupChangePolicy Set change policy for fs group
   fsGroupChangePolicy: OnRootMismatch
   seccompProfile:
-    ## @param podSecurityContext.seccompProfile.type Seccomp profile of the pod
     type: RuntimeDefault
 
+## @param securityContext Container security context (restricted profile; writes only to /tmp and /data)
 securityContext:
-  ## @param securityContext.runAsUser User id to run as (image's "appuser", uid 10001). The rest of the
-  ##        container securityContext is fixed to the restricted profile (read-only root FS, no
-  ##        privilege escalation, all capabilities dropped, seccomp RuntimeDefault).
   runAsUser: 10001
+  runAsNonRoot: true
+  readOnlyRootFilesystem: true
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: [ALL]
+  seccompProfile:
+    type: RuntimeDefault
 
-########################################################################################################################
-
-## @param terminationGracePeriod Grace period for termination in seconds (> preStopSleepSeconds + 20 s uvicorn)
+## @param terminationGracePeriod Seconds for a clean shutdown (> preStopSleepSeconds + 20 s for running requests)
 terminationGracePeriod: 30
 ## @param preStopSleepSeconds Pause before SIGTERM so the pod leaves the Service first (0 = off)
 preStopSleepSeconds: 5
 
-startupProbe:
-  ## @param startupProbe.failureThreshold Failure threshold for startupProbe (liveness of the process only; data may still be building)
-  failureThreshold: 30
-  ## @param startupProbe.initialDelaySeconds Initial delay seconds for startupProbe
-  initialDelaySeconds: 5
-  ## @param startupProbe.periodSeconds Period seconds for startupProbe
-  periodSeconds: 5
-  ## @param startupProbe.successThreshold Success threshold for startupProbe
-  successThreshold: 1
-  ## @param startupProbe.timeoutSeconds Timeout seconds for startupProbe
-  timeoutSeconds: 5
+## @param startupProbe Timing of the startup probe (GET /health on the management port; the data may still be building)
+startupProbe: {failureThreshold: 30, initialDelaySeconds: 5, periodSeconds: 5, successThreshold: 1, timeoutSeconds: 5}
+## @param livenessProbe Timing of the liveness probe (GET /health on the management port)
+livenessProbe: {failureThreshold: 3, initialDelaySeconds: 0, periodSeconds: 30, timeoutSeconds: 5}
+## @param readinessProbe Timing of the readiness probe (GET /api/health on the API port, asks no other service)
+readinessProbe: {failureThreshold: 3, initialDelaySeconds: 0, periodSeconds: 10, successThreshold: 1, timeoutSeconds: 5}
 
-livenessProbe:
-  ## @param livenessProbe.failureThreshold Failure threshold for livenessProbe
-  failureThreshold: 3
-  ## @param livenessProbe.initialDelaySeconds Initial delay seconds for livenessProbe
-  initialDelaySeconds: 0
-  ## @param livenessProbe.periodSeconds Period seconds for livenessProbe
-  periodSeconds: 30
-  ## @param livenessProbe.timeoutSeconds Timeout seconds for livenessProbe
-  timeoutSeconds: 5
-
-readinessProbe:
-  ## @param readinessProbe.failureThreshold Failure threshold for readinessProbe
-  failureThreshold: 3
-  ## @param readinessProbe.initialDelaySeconds Initial delay seconds for readinessProbe
-  initialDelaySeconds: 0
-  ## @param readinessProbe.periodSeconds Period seconds for readinessProbe
-  periodSeconds: 10
-  ## @param readinessProbe.successThreshold Set threshold for success on readiness probe
-  successThreshold: 1
-  ## @param readinessProbe.timeoutSeconds Timeout seconds for readinessProbe
-  timeoutSeconds: 5
-
-########################################################################################################################
-
+## @param resources Measured requests and limits of the team role (docs/messung.md; limit with reserve for the live rebuild)
 resources:
-
-  limits:
-    ## @param resources.limits.cpu Set CPU limit on resources
-    cpu: 1000m
-    ## @param resources.limits.memory Set memory limit on resources
-    memory: 1Gi
-  requests:
-    ## @param resources.requests.cpu Set CPU for requests on resources
-    cpu: 100m
-    ## @param resources.requests.memory Set memory for requests on resources
-    memory: 384Mi
-
-########################################################################################################################
+  requests: {cpu: 100m, memory: 448Mi}
+  limits: {cpu: "1", memory: 1Gi}

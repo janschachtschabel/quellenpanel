@@ -1,28 +1,25 @@
-{{ .Chart.Name }} {{ .Chart.Version }} (app {{ default .Chart.AppVersion .Values.image.tag }}) deployed.
+{{ .Chart.Name }} {{ .Chart.Version }} (image {{ include "edusharing_common_lib.images.image" . }}{{ .Values.image.name }}:{{ .Values.image.tag | default .Chart.AppVersion }}) deployed as {{ include "edusharing_common_lib.names.name" . }}.
 
-Image: {{ include "quellenpanel.image" . }}
-
-{{- if .Values.ingress.enabled }}
-
-URL(s):
-{{- range .Values.ingress.hosts }}
-{{- $scheme := "http" }}
-{{- if $.Values.ingress.tls }}{{ $scheme = "https" }}{{ end }}
-  {{ $scheme }}://{{ . }}{{ index $.Values.ingress.paths 0 }}
-{{- end }}
-{{- else }}
-
-No ingress enabled. Reach the app via port-forward:
-  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "quellenpanel.fullname" . }} 8080:{{ .Values.service.port }}
-  open http://localhost:8080
-{{- end }}
-
-Role: {{ .Values.config.role }} (tier {{ index (dict "public" "0" "partner" "1" "team" "2") .Values.config.role }})
-Internal port 9090 (Service {{ include "quellenpanel.fullname" . }}-internal): /health (liveness), /ready (readiness), /metrics
+Role: {{ .Values.config.role }} (up to tier {{ include "quellenpanel.tier" . }})
 {{- if eq .Values.config.role "team" }}
-  tier 2 (Audit): {{ if or .Values.config.teamPassword .Values.config.existingSecret }}enabled{{ else }}DISABLED — set config.teamPassword or config.existingSecret{{ end }}
-  Partner/public fetch: http://{{ include "quellenpanel.fullname" . }}-internal:{{ .Values.service.internalPort }}/internal/exports/stufe{tier}.json
-  First start with an empty volume builds the data (API answers 503 until /ready is 200).
+  One instance for every tier; tier 1 and 2 only with a password from config.existingSecret
+  ({{ if .Values.config.existingSecret }}{{ .Values.config.existingSecret }}{{ else }}none set: tier 1 and 2 are CLOSED{{ end }}).
+  First start with an empty volume builds the data (data routes answer 503 until /ready is 200).
 {{- else }}
   Export source: {{ .Values.config.exportSource }}
 {{- end }}
+
+{{- if and .Values.ingress.enabled .Values.ingress.hosts (not .Values.global.cluster.istio.enabled) }}
+
+URL(s):
+{{- range .Values.ingress.hosts }}
+  {{ if $.Values.ingress.tls }}https{{ else }}http{{ end }}://{{ . }}{{ index $.Values.ingress.paths 0 }}
+{{- end }}
+{{- else }}
+
+No ingress. Test via port-forward:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "edusharing_common_lib.names.name" . }} 8080:{{ .Values.service.port.api.external }}
+  open http://localhost:8080
+{{- end }}
+
+Management port {{ .Values.service.port.management }} (same Service, never behind an ingress): /health, /ready, /metrics{{ if eq .Values.config.role "team" }}, /internal/exports/stufe{0,1}.json{{ end }}
